@@ -4,6 +4,7 @@ import { promisify } from "util";
 import path from "path";
 import fs from "fs";
 import Groq from "groq-sdk";
+import { GeneratedDocument } from "../models/GeneratedDocument";
 
 const execAsync = promisify(exec);
 
@@ -70,6 +71,13 @@ export async function generateDocs(req: Request, res: Response) {
   }
 
   const repoName = url.split("/").pop()?.replace(".git", "") || "repo";
+  
+  // Parse owner and repo from GitHub URL
+  const urlMatch = url.match(/github\.com[:/]([^/]+)\/([^/.]+)/);
+  const owner = urlMatch?.[1] || "";
+  const repo = urlMatch?.[2] || repoName;
+  const actualBranch = branch || "main";
+  
   const tempDir = path.join(
     __dirname,
     "../../tmp",
@@ -89,7 +97,39 @@ export async function generateDocs(req: Request, res: Response) {
 
     fs.rmSync(tempDir, { recursive: true, force: true });
 
-    res.json({ ok: true, docs: { ...docs, analysis, repoName, repoUrl: url } });
+    // Save to MongoDB for chatbot access (if MongoDB is connected)
+    try {
+      await GeneratedDocument.findOneAndUpdate(
+        { owner, repo, branch: actualBranch },
+        {
+          owner,
+          repo,
+          branch: actualBranch,
+          requirements: docs.requirements,
+          design: docs.design,
+          testPlan: docs.testPlan,
+          deployment: docs.deployment,
+          analysis,
+        },
+        { upsert: true, new: true }
+      );
+      console.log("✓ Documentation saved to database for chatbot access");
+    } catch (dbErr) {
+      console.log("Note: Could not save to database (MongoDB may not be connected)");
+    }
+
+    res.json({ 
+      ok: true, 
+      docs: { 
+        ...docs, 
+        analysis, 
+        repoName, 
+        repoUrl: url,
+        owner,
+        repo,
+        branch: actualBranch
+      } 
+    });
   } catch (err: any) {
     if (fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true });

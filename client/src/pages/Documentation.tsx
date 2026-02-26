@@ -9,6 +9,7 @@ import {
 import { useEffect, useState } from "react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { useChatbot } from "../contexts/ChatbotContext";
 
 interface RepoAnalysis {
   structure: { [key: string]: string[] };
@@ -31,11 +32,15 @@ interface DocumentationData {
   analysis?: RepoAnalysis;
   repoName?: string;
   repoUrl?: string;
+  owner?: string;
+  repo?: string;
+  branch?: string;
 }
 
 export function Documentation() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { enableChatbot } = useChatbot();
   const [docs, setDocs] = useState<DocumentationData | null>(null);
   const [activeTab, setActiveTab] = useState<"detected" | "requirements">(
     "detected"
@@ -43,11 +48,17 @@ export function Documentation() {
 
   useEffect(() => {
     if (location.state?.docs) {
-      setDocs(location.state.docs);
+      const docsData = location.state.docs;
+      setDocs(docsData);
+      
+      // Enable chatbot if we have the required data
+      if (docsData.owner && docsData.repo && docsData.branch) {
+        enableChatbot(docsData.owner, docsData.repo, docsData.branch);
+      }
     } else {
       navigate("/repo-validator");
     }
-  }, [location.state, navigate]);
+  }, [location.state, navigate, enableChatbot]);
 
   const downloadAsPDF = async () => {
     if (!docs) return;

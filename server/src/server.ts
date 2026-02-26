@@ -8,6 +8,7 @@ import fs from "fs";
 import validateRepoRouter from "./routes/validateRepo";
 import generateDiagramRouter from "./routes/generateDiagram";
 import generateDocsRouter from "./routes/generateDocs";
+import chatbotRouter from "./routes/chatbot";
 
 dotenv.config();
 
@@ -32,6 +33,7 @@ app.use("/health", healthRouter);
 app.use("/api/validate-repo", validateRepoRouter);
 app.use("/api/generate-diagram", generateDiagramRouter);
 app.use("/api/generate-docs", generateDocsRouter);
+app.use("/api/chatbot", chatbotRouter);
 
 app.get("/", (req, res) => {
   res.json({ status: "ok", service: "specgen-server" });
