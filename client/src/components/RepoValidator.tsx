@@ -15,6 +15,9 @@ import {
   AlertTriangle,
   Layers,
 } from "lucide-react";
+import { useToast } from "../contexts/ToastContext";
+import { useRecentRepos } from "../hooks/useRecentRepos";
+import { copyToClipboard } from "../utils/clipboard";
 type ValidationResult = {
   ok: boolean;
   exists?: boolean;
@@ -44,6 +47,8 @@ type ValidationResult = {
 
 export function RepoValidator() {
   const navigate = useNavigate();
+  const toast = useToast();
+  const { addRecentRepo, updateRepoFlags } = useRecentRepos();
   const [url, setUrl] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -165,15 +170,32 @@ export function RepoValidator() {
       }
       const data = await res.json();
       if (data.ok && data.docs) {
+        // Add to recent repos
+        const owner = url.split("/")[3];
+        const repo = url.split("/")[4]?.replace(".git", "");
+        const branch = selectedBranch || result.branch || "main";
+        
+        addRecentRepo({
+          owner,
+          repo,
+          branch,
+          url,
+          hasDocumentation: true,
+        });
+        
+        toast.success("Documentation generated! Opening...");
+        
         // Navigate to documentation page with data
         navigate("/documentation", { state: { docs: data.docs } });
       } else {
         setDocsError(data.reason || "Failed to generate documentation");
+        toast.error("Failed to generate documentation");
       }
     } catch (err) {
       setDocsError(
         "Cannot connect to server. Make sure the backend is running."
       );
+      toast.error("Failed to connect to server");
     } finally {
       setDocsLoading(false);
     }

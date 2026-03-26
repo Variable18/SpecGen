@@ -1,45 +1,74 @@
 import { Link } from 'react-router-dom'
-import { Menu, X } from 'lucide-react'
+import { Menu, X, Sun, Moon, LayoutDashboard } from 'lucide-react'
 import { useState } from 'react'
+import { useTheme } from '../contexts/ThemeContext'
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const { theme, toggleTheme } = useTheme()
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-black/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 border-b border-white/10 dark:bg-black/95 bg-white/95 backdrop-blur-sm transition-colors">
         <div className="mx-auto max-w-7xl px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="h-8 w-8 rounded bg-gradient-to-br from-purple-500 to-green-500" />
-            <Link to="/" className="text-xl font-bold hover:text-white transition-colors">
+            <Link to="/" className="text-xl font-bold hover:text-purple-400 transition-colors">
               SpecGen
             </Link>
           </div>
           
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-8 text-sm">
-            <Link className="text-gray-300 hover:text-white transition-colors" to="/">
+          <nav className="hidden md:flex items-center gap-6 text-sm">
+            <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors" to="/">
               Home
             </Link>
-            <Link className="text-gray-300 hover:text-white transition-colors" to="/repo-validator">
+            <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors flex items-center gap-1" to="/dashboard">
+              <LayoutDashboard className="w-4 h-4" />
+              Dashboard
+            </Link>
+            <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors" to="/repo-validator">
               Repo Validator
             </Link>
-            <Link className="text-gray-300 hover:text-white transition-colors" to="/architecture">
+            <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors" to="/architecture">
               Architecture
             </Link>
-            <a className="text-gray-300 hover:text-white transition-colors" href="#features">
-              Features
-            </a>
+            
+            {/* Theme Toggle */}
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-lg hover:bg-purple-500/10 transition-all"
+              aria-label="Toggle theme"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-5 h-5 text-yellow-400" />
+              ) : (
+                <Moon className="w-5 h-5 text-gray-600" />
+              )}
+            </button>
           </nav>
 
           {/* Mobile Menu Button */}
-          <button
-            className="md:hidden text-gray-300 hover:text-white transition-colors"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle menu"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+          <div className="md:hidden flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-lg hover:bg-purple-500/10 transition-all"
+              aria-label="Toggle theme"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-5 h-5 text-yellow-400" />
+              ) : (
+                <Moon className="w-5 h-5 text-gray-600" />
+              )}
+            </button>
+            <button
+              className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Toggle menu"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -80,6 +109,17 @@ export function Header() {
               >
                 <div className="w-1 h-8 bg-purple-500 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200" />
                 <span className="text-lg font-medium">Home</span>
+              </Link>
+              <Link
+                to="/dashboard"
+                onClick={() => setMobileMenuOpen(false)}
+                className="group flex items-center gap-4 px-5 py-4 rounded-xl text-gray-300 hover:text-white hover:bg-gradient-to-r hover:from-purple-500/10 hover:to-transparent transition-all duration-200 border border-transparent hover:border-purple-500/30"
+              >
+                <div className="w-1 h-8 bg-purple-500 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200" />
+                <span className="text-lg font-medium flex items-center gap-2">
+                  <LayoutDashboard className="w-5 h-5" />
+                  Dashboard
+                </span>
               </Link>
               <Link
                 to="/repo-validator"

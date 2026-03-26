@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
-import { MessageSquare, X, Send, Minimize2, Loader, AlertCircle, Sparkles } from 'lucide-react';
+import { MessageSquare, X, Send, Minimize2, Loader, AlertCircle, Sparkles, Download, Trash2 } from 'lucide-react';
 import { chatbotService } from '../services/chatbotService';
 import type { ChatMessage } from '../services/chatbotService';
+import { MarkdownText } from './MarkdownText';
+import { downloadAsFile, formatDateForFilename } from '../utils/clipboard';
+import { useToast } from '../contexts/ToastContext';
 
 interface FloatingChatbotProps {
   owner: string;
@@ -18,6 +21,7 @@ export function FloatingChatbot({ owner, repo, branch }: FloatingChatbotProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const toast = useToast();
 
   // Auto-scroll to latest message
   useEffect(() => {
@@ -120,6 +124,54 @@ export function FloatingChatbot({ owner, repo, branch }: FloatingChatbotProps) {
     "Explain the system architecture",
   ];
 
+  const exportConversation = () => {
+    if (messages.length === 0) {
+      toast.warning('No messages to export');
+      return;
+    }
+
+    const content = messages
+      .map((msg) => {
+        const time = new Date(msg.timestamp).toLocaleString();
+        const role = msg.role === 'user' ? 'You' : 'AI Assistant';
+        return `[${time}] ${role}:\n${msg.content}\n`;
+      })
+      .join('\n---\n\n');
+
+    const header = `# Chat Conversation\nRepository: ${owner}/${repo}\nBranch: ${branch}\nExported: ${new Date().toLocaleString()}\n\n---\n\n`;
+    const fullContent = header + content;
+
+    downloadAsFile(
+      fullContent,
+      `chat-${owner}-${repo}-${formatDateForFilename()}.md`,
+      'text/markdown'
+    );
+
+    toast.success('Conversation exported successfully!');
+  };
+
+  const clearConversation = async () => {
+    if (!sessionId) return;
+
+    if (!confirm('Are you sure you want to clear the conversation history?')) {
+      return;
+    }
+
+    try {
+      await chatbotService.clearHistory({ sessionId });
+      setMessages([
+        {
+          role: 'assistant',
+          content: `👋 Hi! I'm your AI assistant for **${owner}/${repo}**. I have access to all the generated documentation. Ask me anything about this project!`,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
+      toast.success('Conversation cleared');
+    } catch (err) {
+      toast.error('Failed to clear conversation');
+    }
+  };
+
   const toggleChat = () => {
     setIsOpen(!isOpen);
   };
@@ -138,7 +190,21 @@ export function FloatingChatbot({ owner, repo, branch }: FloatingChatbotProps) {
                 <p className="text-xs text-purple-100">{owner}/{repo}</p>
               </div>
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-1">
+              <button
+                onClick={exportConversation}
+                className="text-white hover:bg-white/20 rounded-lg p-1.5 transition-colors"
+                title="Export conversation"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+              <button
+                onClick={clearConversation}
+                className="text-white hover:bg-white/20 rounded-lg p-1.5 transition-colors"
+                title="Clear conversation"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
               <button
                 onClick={toggleChat}
                 className="text-white hover:bg-white/20 rounded-lg p-1.5 transition-colors"
@@ -177,11 +243,15 @@ export function FloatingChatbot({ owner, repo, branch }: FloatingChatbotProps) {
                           : 'bg-gray-800 text-gray-100 border border-gray-700'
                       }`}
                     >
-                      <div className="text-sm whitespace-pre-wrap break-words">
-                        {msg.content}
-                      </div>
+                      {msg.role === 'assistant' ? (
+                        <MarkdownText content={msg.content} className="text-sm" />
+                      ) : (
+                        <div className="text-sm whitespace-pre-wrap break-words">
+                          {msg.content}
+                        </div>
+                      )}
                       <div
-                        className={`text-xs mt-1 ${
+                        className={`text-xs mt-2 ${
                           msg.role === 'user' ? 'text-purple-200' : 'text-gray-500'
                         }`}
                       >

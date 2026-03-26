@@ -5,11 +5,15 @@ import {
   Download,
   CheckCircle,
   AlertCircle,
+  Copy,
+  Check,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { useChatbot } from "../contexts/ChatbotContext";
+import { useToast } from "../contexts/ToastContext";
+import { copyToClipboard } from "../utils/clipboard";
 
 interface RepoAnalysis {
   structure: { [key: string]: string[] };
@@ -41,10 +45,23 @@ export function Documentation() {
   const location = useLocation();
   const navigate = useNavigate();
   const { enableChatbot } = useChatbot();
+  const toast = useToast();
   const [docs, setDocs] = useState<DocumentationData | null>(null);
   const [activeTab, setActiveTab] = useState<"detected" | "requirements">(
     "detected"
   );
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopy = async (text: string, id: string) => {
+    const success = await copyToClipboard(text);
+    if (success) {
+      setCopiedId(id);
+      toast.success("Copied to clipboard!");
+      setTimeout(() => setCopiedId(null), 2000);
+    } else {
+      toast.error("Failed to copy");
+    }
+  };
 
   useEffect(() => {
     if (location.state?.docs) {

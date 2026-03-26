@@ -478,9 +478,11 @@ export function GenerateDiagrams() {
                           <div className="mt-2">
                             <p className="text-gray-500 text-xs mb-1">Fields:</p>
                             <div className="flex flex-wrap gap-2">
-                              {model.fields.map((field: string, i: number) => (
+                              {model.fields.map((field: any, i: number) => (
                                 <span key={i} className="bg-pink-900/40 text-pink-300 px-2 py-1 rounded text-xs font-mono">
-                                  {field}
+                                  {typeof field === 'string'
+                                    ? field
+                                    : `${field?.name || 'field'}${field?.type ? `: ${field.type}` : ''}`}
                                 </span>
                               ))}
                             </div>

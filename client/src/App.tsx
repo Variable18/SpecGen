@@ -7,17 +7,22 @@ import { ValidateRepo } from "./pages/ValidateRepo";
 import { Architecture } from "./pages/Architecture";
 import { GenerateDiagrams } from "./pages/GenerateDiagrams";
 import { Documentation } from "./pages/Documentation";
+import { Dashboard } from "./pages/Dashboard";
 import { ChatbotProvider, useChatbot } from "./contexts/ChatbotContext";
+import { ToastProvider } from "./contexts/ToastContext";
+import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
 
 function AppContent() {
   const { isEnabled, owner, repo, branch } = useChatbot();
+  const { theme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className={`min-h-screen ${theme === 'dark' ? 'bg-black text-white' : 'bg-white text-gray-900'} flex flex-col transition-colors duration-200`}>
       <Header />
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/repo-validator" element={<ValidateRepo />} />
           <Route path="/architecture" element={<Architecture />} />
           <Route path="/generate-diagrams" element={<GenerateDiagrams />} />
@@ -37,9 +42,13 @@ function AppContent() {
 function App() {
   return (
     <BrowserRouter>
-      <ChatbotProvider>
-        <AppContent />
-      </ChatbotProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <ChatbotProvider>
+            <AppContent />
+          </ChatbotProvider>
+        </ToastProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 }
