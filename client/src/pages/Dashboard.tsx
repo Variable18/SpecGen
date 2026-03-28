@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useRecentRepos } from '../hooks/useRecentRepos';
-import { FileText, Layers, GitBranch, Clock, Trash2, ExternalLink, BarChart3, FolderGit2 } from 'lucide-react';
+import { FileText, Layers, GitBranch, Clock, Trash2, ExternalLink, BarChart3, FolderGit2, GitCompare, ShieldCheck } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 
 export function Dashboard() {
@@ -209,7 +209,7 @@ export function Dashboard() {
         </div>
 
         {/* Quick Links */}
-        <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="mt-12 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-6">
           <Link
             to="/repo-validator"
             className={`p-6 rounded-2xl border ${
@@ -258,6 +258,40 @@ export function Dashboard() {
             </h3>
             <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
               Generate SDLC documentation
+            </p>
+          </Link>
+
+          <Link
+            to="/version-diff"
+            className={`p-6 rounded-2xl border ${
+              theme === 'dark'
+                ? 'bg-gradient-to-br from-indigo-900/20 to-indigo-900/5 border-indigo-500/20 hover:border-indigo-500/50'
+                : 'bg-gradient-to-br from-indigo-50 to-white border-indigo-200 hover:border-indigo-400'
+            } transition-all group`}
+          >
+            <GitCompare className={`w-8 h-8 mb-3 ${theme === 'dark' ? 'text-indigo-400' : 'text-indigo-600'} group-hover:scale-110 transition-transform`} />
+            <h3 className={`text-lg font-bold mb-2 ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
+              Version Diff
+            </h3>
+            <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
+              Compare docs/diagrams across commits
+            </p>
+          </Link>
+
+          <Link
+            to="/quality-gates"
+            className={`p-6 rounded-2xl border ${
+              theme === 'dark'
+                ? 'bg-gradient-to-br from-orange-900/20 to-orange-900/5 border-orange-500/20 hover:border-orange-500/50'
+                : 'bg-gradient-to-br from-orange-50 to-white border-orange-200 hover:border-orange-400'
+            } transition-all group`}
+          >
+            <ShieldCheck className={`w-8 h-8 mb-3 ${theme === 'dark' ? 'text-orange-400' : 'text-orange-600'} group-hover:scale-110 transition-transform`} />
+            <h3 className={`text-lg font-bold mb-2 ${theme === 'dark' ? 'text-white' : 'text-gray-900'}`}>
+              Quality Gates
+            </h3>
+            <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
+              Readiness score and gate checks
             </p>
           </Link>
         </div>

@@ -9,6 +9,10 @@ import validateRepoRouter from "./routes/validateRepo";
 import generateDiagramRouter from "./routes/generateDiagram";
 import generateDocsRouter from "./routes/generateDocs";
 import chatbotRouter from "./routes/chatbot";
+import versionsRouter from "./routes/versions";
+import endpointCatalogRouter from "./routes/endpointCatalog";
+import qualityGatesRouter from "./routes/qualityGates";
+import webhookRouter from "./routes/webhooks";
 
 dotenv.config();
 
@@ -27,6 +31,7 @@ console.log(
 
 const app = express();
 app.use(cors());
+app.use("/api/webhooks", webhookRouter);
 app.use(express.json());
 
 app.use("/health", healthRouter);
@@ -34,6 +39,9 @@ app.use("/api/validate-repo", validateRepoRouter);
 app.use("/api/generate-diagram", generateDiagramRouter);
 app.use("/api/generate-docs", generateDocsRouter);
 app.use("/api/chatbot", chatbotRouter);
+app.use("/api/versions", versionsRouter);
+app.use("/api/endpoint-catalog", endpointCatalogRouter);
+app.use("/api/quality-gates", qualityGatesRouter);
 
 app.get("/", (req, res) => {
   res.json({ status: "ok", service: "specgen-server" });

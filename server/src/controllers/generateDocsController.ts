@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs";
 import Groq from "groq-sdk";
 import { GeneratedDocument } from "../models/GeneratedDocument";
+import { ArtifactVersion } from "../models/ArtifactVersion";
 
 const execAsync = promisify(exec);
 
@@ -91,6 +92,11 @@ export async function generateDocs(req: Request, res: Response) {
     await execAsync(`git clone --depth=1 ${branchFlag} ${url} ${tempDir}`);
 
     const analysis = await analyzeRepository(tempDir);
+    const commitSha = (
+      await execAsync(`git -C "${tempDir}" rev-parse HEAD`).catch(() => ({ stdout: "unknown" }))
+    ).stdout
+      .toString()
+      .trim();
 
     console.log("Generating documentation using Groq (Fast & Free)...");
     const docs = await generateDocsWithGroq(analysis, repoName, url);
@@ -113,6 +119,22 @@ export async function generateDocs(req: Request, res: Response) {
         },
         { upsert: true, new: true }
       );
+
+      await ArtifactVersion.create({
+        owner,
+        repo,
+        branch: actualBranch,
+        commitSha: commitSha || "unknown",
+        artifactType: "docs",
+        payload: {
+          requirements: docs.requirements,
+          design: docs.design,
+          testPlan: docs.testPlan,
+          deployment: docs.deployment,
+          analysis,
+        },
+        source: "generate-docs",
+      });
       console.log("✓ Documentation saved to database for chatbot access");
     } catch (dbErr) {
       console.log("Note: Could not save to database (MongoDB may not be connected)");

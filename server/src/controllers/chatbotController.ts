@@ -2,6 +2,12 @@ import { Request, Response } from "express";
 import Groq from "groq-sdk";
 import { GeneratedDocument } from "../models/GeneratedDocument";
 import { ChatSession } from "../models/ChatBot";
+import { exec } from "child_process";
+import { promisify } from "util";
+import fs from "fs";
+import path from "path";
+
+const execAsync = promisify(exec);
 
 let groqClient: Groq | null = null;
 
@@ -149,6 +155,101 @@ function buildContextString(
   return context;
 }
 
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter((token) => token.length > 2);
+}
+
+function scoreChunk(chunk: string, queryTokens: string[]): number {
+  const lower = chunk.toLowerCase();
+  let score = 0;
+  for (const token of queryTokens) {
+    if (lower.includes(token)) score += 1;
+  }
+  return score;
+}
+
+async function getRelevantCodeContext(
+  owner: string,
+  repo: string,
+  branch: string,
+  question: string
+): Promise<string> {
+  const tempDir = path.join(__dirname, "../../tmp", `rag-${owner}-${repo}-${Date.now()}`);
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const queryTokens = tokenize(question).slice(0, 20);
+
+  try {
+    fs.mkdirSync(tempDir, { recursive: true });
+    await execAsync(`git clone --depth=1 -b ${branch} ${repoUrl} ${tempDir}`, {
+      timeout: 60000,
+      maxBuffer: 1024 * 1024 * 10,
+    });
+
+    const files: string[] = [];
+    const scan = (dir: string) => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const fullPath = path.join(dir, entry.name);
+        const lower = entry.name.toLowerCase();
+        if (["node_modules", ".git", "dist", "build", ".next"].includes(lower)) continue;
+        if (entry.isDirectory()) {
+          scan(fullPath);
+          continue;
+        }
+        const ext = path.extname(entry.name).toLowerCase();
+        if ([".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".go", ".rs", ".c", ".cpp"].includes(ext)) {
+          files.push(fullPath);
+        }
+      }
+    };
+
+    scan(tempDir);
+
+    const candidates: Array<{ path: string; content: string; score: number }> = [];
+
+    for (const filePath of files.slice(0, 60)) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const lines = content.split(/\r?\n/);
+      for (let start = 0; start < lines.length; start += 60) {
+        const chunkLines = lines.slice(start, start + 80);
+        if (chunkLines.length === 0) continue;
+        const chunk = chunkLines.join("\n");
+        const score = scoreChunk(chunk, queryTokens);
+        if (score > 0) {
+          candidates.push({
+            path: path.relative(tempDir, filePath).replace(/\\/g, "/"),
+            content: chunk,
+            score,
+          });
+        }
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const top = candidates.slice(0, 4);
+
+    if (top.length === 0) {
+      return "No strongly relevant code chunks found for this question.";
+    }
+
+    return top
+      .map(
+        (entry) =>
+          `FILE: ${entry.path}\nSCORE: ${entry.score}\n\n${entry.content.substring(0, 2200)}`
+      )
+      .join("\n\n---\n\n");
+  } catch {
+    return "Code retrieval unavailable for this request.";
+  } finally {
+    if (fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  }
+}
+
 export async function sendChatMessage(req: Request, res: Response) {
   try {
     const { sessionId, message } = req.body;
@@ -168,10 +269,18 @@ export async function sendChatMessage(req: Request, res: Response) {
 
     // Build the system prompt with project context
     const projectInfo = buildContextString(chatSession.projectContext);
+    const codeContext = await getRelevantCodeContext(
+      chatSession.owner,
+      chatSession.repo,
+      chatSession.branch,
+      String(message)
+    );
 
     const systemPrompt = `You are an expert software architect and technical consultant helping developers understand a specific project.
 
 You have been provided with comprehensive project documentation including requirements, system design, architecture diagrams, test plans, and deployment guides.
+
+You also have retrieved code chunks from the repository that are relevant to the question.
 
 Use the provided documentation to answer questions about this project. Be specific, technical, and cite relevant sections from the documentation when applicable.
 
@@ -180,8 +289,11 @@ If a question is outside the scope of the project documentation, politely let th
 PROJECT DOCUMENTATION:
 ${projectInfo}
 
+RELEVANT CODE CHUNKS:
+${codeContext}
+
 Guidelines:
-1. Answer based ONLY on the provided project documentation
+1. Answer based ONLY on the provided project documentation and relevant code chunks
 2. Be concise but comprehensive
 3. Use technical terminology appropriately
 4. If discussing architecture, refer to HLD and LLD

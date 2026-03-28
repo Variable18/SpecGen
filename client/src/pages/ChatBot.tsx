@@ -5,7 +5,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Send, Loader, AlertCircle, MessageSquare, Trash2 } from 'lucide-react';
-import { chatbotService, ChatMessage, ChatSession } from '../services/chatbotService';
+import { chatbotService } from '../services/chatbotService';
+import type { ChatMessage } from '../services/chatbotService';
 
 interface ProjectSession {
   sessionId: string;

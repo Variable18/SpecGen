@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Menu, X, Sun, Moon, LayoutDashboard } from 'lucide-react'
+import { Menu, X, Sun, Moon, LayoutDashboard, GitCompare, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useTheme } from '../contexts/ThemeContext'
 
@@ -32,6 +32,14 @@ export function Header() {
             </Link>
             <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors" to="/architecture">
               Architecture
+            </Link>
+            <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors flex items-center gap-1" to="/version-diff">
+              <GitCompare className="w-4 h-4" />
+              Version Diff
+            </Link>
+            <Link className="text-gray-600 dark:text-gray-300 hover:text-purple-500 dark:hover:text-white transition-colors flex items-center gap-1" to="/quality-gates">
+              <ShieldCheck className="w-4 h-4" />
+              Quality Gates
             </Link>
             
             {/* Theme Toggle */}
@@ -136,6 +144,28 @@ export function Header() {
               >
                 <div className="w-1 h-8 bg-blue-500 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200" />
                 <span className="text-lg font-medium">Architecture</span>
+              </Link>
+              <Link
+                to="/version-diff"
+                onClick={() => setMobileMenuOpen(false)}
+                className="group flex items-center gap-4 px-5 py-4 rounded-xl text-gray-300 hover:text-white hover:bg-gradient-to-r hover:from-purple-500/10 hover:to-transparent transition-all duration-200 border border-transparent hover:border-purple-500/30"
+              >
+                <div className="w-1 h-8 bg-purple-500 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200" />
+                <span className="text-lg font-medium flex items-center gap-2">
+                  <GitCompare className="w-5 h-5" />
+                  Version Diff
+                </span>
+              </Link>
+              <Link
+                to="/quality-gates"
+                onClick={() => setMobileMenuOpen(false)}
+                className="group flex items-center gap-4 px-5 py-4 rounded-xl text-gray-300 hover:text-white hover:bg-gradient-to-r hover:from-green-500/10 hover:to-transparent transition-all duration-200 border border-transparent hover:border-green-500/30"
+              >
+                <div className="w-1 h-8 bg-green-500 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200" />
+                <span className="text-lg font-medium flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5" />
+                  Quality Gates
+                </span>
               </Link>
               <a
                 href="#features"

@@ -8,6 +8,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, Layers, Database, GitBranch, FileCode, AlertCircle, Download, Copy, Check } from 'lucide-react';
 import { MermaidDiagram } from '../components/diagrams/MermaidDiagram';
 import { exportAsSVG, exportAsPNG, copyToClipboard } from '../utils/diagramExport';
+import { useRecentRepos } from '../hooks/useRecentRepos';
 
 interface DiagramType {
   id: string;
@@ -18,9 +19,39 @@ interface DiagramType {
   available: boolean;
 }
 
+function normalizeCodeDetails(details: any) {
+  const safeArray = (value: any) => (Array.isArray(value) ? value : []);
+
+  return {
+    endpoints: safeArray(details?.endpoints).map((endpoint: any) => ({
+      method: typeof endpoint?.method === 'string' ? endpoint.method : 'GET',
+      path: typeof endpoint?.path === 'string' ? endpoint.path : '/',
+      file: typeof endpoint?.file === 'string' ? endpoint.file : 'unknown',
+    })),
+    components: safeArray(details?.components).map((component: any) => ({
+      name: typeof component?.name === 'string' ? component.name : 'UnknownComponent',
+      type: typeof component?.type === 'string' ? component.type : 'Component',
+      lineCount: typeof component?.lineCount === 'number' ? component.lineCount : 0,
+      functions: safeArray(component?.functions).filter((fn: any) => typeof fn === 'string'),
+      imports: safeArray(component?.imports).filter((pkg: any) => typeof pkg === 'string'),
+    })),
+    services: safeArray(details?.services).map((service: any) => ({
+      name: typeof service?.name === 'string' ? service.name : 'UnknownService',
+      lineCount: typeof service?.lineCount === 'number' ? service.lineCount : 0,
+      methods: safeArray(service?.methods).filter((method: any) => typeof method === 'string'),
+    })),
+    models: safeArray(details?.models).map((model: any) => ({
+      name: typeof model?.name === 'string' ? model.name : 'UnknownModel',
+      lineCount: typeof model?.lineCount === 'number' ? model.lineCount : 0,
+      fields: safeArray(model?.fields),
+    })),
+  };
+}
+
 export function GenerateDiagrams() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { addRecentRepo } = useRecentRepos();
   const [selectedDiagram, setSelectedDiagram] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [generatedDiagram, setGeneratedDiagram] = useState<string | null>(null);
@@ -113,8 +144,18 @@ export function GenerateDiagrams() {
       }
       
       setGeneratedDiagram(data.diagram);
-      setCodeDetails(data.codeDetails || null);
+      setCodeDetails(normalizeCodeDetails(data.codeDetails));
       setSelectedDetail('endpoints');
+
+      if (repoData.owner && repoData.repo) {
+        addRecentRepo({
+          owner: repoData.owner,
+          repo: repoData.repo,
+          branch: repoData.branch || 'main',
+          url: repoData.url || `https://github.com/${repoData.owner}/${repoData.repo}`,
+          hasDiagrams: true,
+        });
+      }
     } catch (err) {
       console.error('Error generating diagram:', err);
       setError(err instanceof Error ? err.message : 'Failed to generate diagram');

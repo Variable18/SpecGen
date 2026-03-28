@@ -8,6 +8,8 @@ import { Architecture } from "./pages/Architecture";
 import { GenerateDiagrams } from "./pages/GenerateDiagrams";
 import { Documentation } from "./pages/Documentation";
 import { Dashboard } from "./pages/Dashboard";
+import { VersionDiff } from "./pages/VersionDiff";
+import { QualityGates } from "./pages/QualityGates";
 import { ChatbotProvider, useChatbot } from "./contexts/ChatbotContext";
 import { ToastProvider } from "./contexts/ToastContext";
 import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
@@ -27,6 +29,8 @@ function AppContent() {
           <Route path="/architecture" element={<Architecture />} />
           <Route path="/generate-diagrams" element={<GenerateDiagrams />} />
           <Route path="/documentation" element={<Documentation />} />
+          <Route path="/version-diff" element={<VersionDiff />} />
+          <Route path="/quality-gates" element={<QualityGates />} />
         </Routes>
       </main>
       <Footer />

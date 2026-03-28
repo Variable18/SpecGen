@@ -3,6 +3,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
+import { ArtifactVersion } from '../models/ArtifactVersion';
 
 const execAsync = promisify(exec);
 
@@ -49,6 +50,11 @@ export async function generateDiagram(req: Request, res: Response) {
 
     // Deep analyze repository
     const analysis = await deepAnalyzeRepository(tempDir, repoName);
+    const commitSha = (
+      await execAsync(`git -C "${tempDir}" rev-parse HEAD`).catch(() => ({ stdout: 'unknown' }))
+    ).stdout
+      .toString()
+      .trim();
 
     // Generate all 4 advanced diagrams
     const diagrams = {
@@ -66,12 +72,54 @@ export async function generateDiagram(req: Request, res: Response) {
       ? (diagrams as any)[diagramType]
       : diagrams.hld;
 
+    try {
+      const ownerFromBody = typeof owner === 'string' ? owner : '';
+      const repoFromBody = typeof repo === 'string' ? repo : repoName;
+      const branchFromBody = typeof branch === 'string' && branch ? branch : 'main';
+
+      await ArtifactVersion.create({
+        owner: ownerFromBody,
+        repo: repoFromBody,
+        branch: branchFromBody,
+        commitSha: commitSha || 'unknown',
+        artifactType: 'diagrams',
+        payload: {
+          diagram: selectedDiagram,
+          diagrams,
+          analysis: {
+            projectType: analysis.projectType,
+            architecture: analysis.architecture,
+            totalFiles: analysis.totalFiles,
+            apiEndpoints: analysis.apiEndpoints?.length || 0,
+          },
+        },
+        source: 'generate-diagram',
+      });
+    } catch (versionErr) {
+      console.log('Note: Could not save diagram version snapshot');
+    }
+
+    const safeArray = (value: any) => (Array.isArray(value) ? value : []);
+    const normalizeModelFields = (fields: any) =>
+      safeArray(fields).map((field: any) => {
+        if (typeof field === 'string') {
+          return { name: field, type: 'string' };
+        }
+        if (field && typeof field === 'object') {
+          return {
+            name: typeof field.name === 'string' ? field.name : 'field',
+            type: typeof field.type === 'string' ? field.type : 'string',
+          };
+        }
+        return { name: 'field', type: 'string' };
+      });
+
     res.json({
       ok: true,
       diagram: selectedDiagram,
       diagrams,
       codeDetails: {
-        components: analysis.frontend.components.map((c: any) => ({
+        components: safeArray(analysis.frontend?.components).map((c: any) => ({
           name: c.name,
           path: c.path,
           type: c.type,
@@ -81,26 +129,26 @@ export async function generateDiagram(req: Request, res: Response) {
           hasHooks: c.hasHooks || false,
           hasProps: c.hasProps || false,
         })),
-        services: analysis.backend.services.map((s: any) => ({
+        services: safeArray(analysis.backend?.services).map((s: any) => ({
           name: s.name,
           path: s.path,
           methods: s.methods || [],
           lineCount: s.lineCount || 0,
           isClass: s.isClass || false,
         })),
-        endpoints: (analysis.apiEndpoints || []).map((e: any) => ({
+        endpoints: safeArray(analysis.apiEndpoints).map((e: any) => ({
           method: e.method,
           path: e.path,
           file: e.file,
         })).slice(0, 20),
-        models: analysis.database.models.map((m: any) => ({
+        models: safeArray(analysis.database?.models).map((m: any) => ({
           name: m.name,
           path: m.path,
-          fields: m.fields || [],
+          fields: normalizeModelFields(m.fields),
           lineCount: m.lineCount || 0,
           hasValidation: m.hasValidation || false,
         })),
-        routes: analysis.backend.routes.map((r: any) => ({
+        routes: safeArray(analysis.backend?.routes).map((r: any) => ({
           name: r.name,
           path: r.path,
           endpoints: r.endpoints || [],

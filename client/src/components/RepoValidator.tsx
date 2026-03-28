@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { useToast } from "../contexts/ToastContext";
 import { useRecentRepos } from "../hooks/useRecentRepos";
-import { copyToClipboard } from "../utils/clipboard";
 type ValidationResult = {
   ok: boolean;
   exists?: boolean;
@@ -48,7 +47,7 @@ type ValidationResult = {
 export function RepoValidator() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { addRecentRepo, updateRepoFlags } = useRecentRepos();
+  const { addRecentRepo } = useRecentRepos();
   const [url, setUrl] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -131,6 +130,15 @@ export function RepoValidator() {
 
       const data = await res.json();
       setResult(data);
+
+      if (data?.ok && typeof data.owner === 'string' && typeof data.repo === 'string') {
+        addRecentRepo({
+          owner: data.owner,
+          repo: data.repo,
+          branch: (selectedBranch || data.branch || data.defaultBranch || 'main') as string,
+          url,
+        });
+      }
     } catch (err) {
       console.error("Validation error:", err);
       setResult({
@@ -170,18 +178,19 @@ export function RepoValidator() {
       }
       const data = await res.json();
       if (data.ok && data.docs) {
-        // Add to recent repos
-        const owner = url.split("/")[3];
-        const repo = url.split("/")[4]?.replace(".git", "");
-        const branch = selectedBranch || result.branch || "main";
+        const owner = result.owner || url.split("/")[3] || "";
+        const repo = result.repo || url.split("/")[4]?.replace(".git", "") || "";
+        const branch = selectedBranch || result.branch || result.defaultBranch || "main";
         
-        addRecentRepo({
-          owner,
-          repo,
-          branch,
-          url,
-          hasDocumentation: true,
-        });
+        if (owner && repo) {
+          addRecentRepo({
+            owner,
+            repo,
+            branch,
+            url,
+            hasDocumentation: true,
+          });
+        }
         
         toast.success("Documentation generated! Opening...");
         

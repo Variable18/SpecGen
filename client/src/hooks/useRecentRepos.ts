@@ -13,15 +13,56 @@ export interface RecentRepo {
 const STORAGE_KEY = 'specgen_recent_repos';
 const MAX_RECENT = 10;
 
-export function useRecentRepos() {
-  const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
+function normalizeStoredRepo(value: unknown): RecentRepo | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+
+  const candidate = value as Partial<RecentRepo>;
+  if (
+    typeof candidate.owner !== 'string' ||
+    typeof candidate.repo !== 'string' ||
+    typeof candidate.branch !== 'string' ||
+    typeof candidate.url !== 'string'
+  ) {
+    return null;
+  }
+
+  return {
+    owner: candidate.owner,
+    repo: candidate.repo,
+    branch: candidate.branch,
+    url: candidate.url,
+    timestamp: typeof candidate.timestamp === 'number' ? candidate.timestamp : Date.now(),
+    hasDocumentation: Boolean(candidate.hasDocumentation),
+    hasDiagrams: Boolean(candidate.hasDiagrams),
+  };
+}
+
+function parseStoredRepos(raw: string | null): RecentRepo[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
       return [];
     }
-  });
+
+    return parsed
+      .map(normalizeStoredRepo)
+      .filter((repo): repo is RecentRepo => Boolean(repo))
+      .slice(0, MAX_RECENT);
+  } catch {
+    return [];
+  }
+}
+
+export function useRecentRepos() {
+  const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() =>
+    parseStoredRepos(localStorage.getItem(STORAGE_KEY))
+  );
 
   useEffect(() => {
     try {
@@ -31,17 +72,39 @@ export function useRecentRepos() {
     }
   }, [recentRepos]);
 
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY) {
+        return;
+      }
+      setRecentRepos(parseStoredRepos(event.newValue));
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   const addRecentRepo = (repo: Omit<RecentRepo, 'timestamp'>) => {
     setRecentRepos((prev) => {
-      // Remove if already exists
+      const existing = prev.find(
+        (r) => r.owner === repo.owner && r.repo === repo.repo && r.branch === repo.branch
+      );
       const filtered = prev.filter(
         (r) => !(r.owner === repo.owner && r.repo === repo.repo && r.branch === repo.branch)
       );
       
-      // Add to front with timestamp
-      const updated = [{ ...repo, timestamp: Date.now() }, ...filtered];
+      const updatedRepo: RecentRepo = {
+        owner: repo.owner,
+        repo: repo.repo,
+        branch: repo.branch,
+        url: repo.url,
+        timestamp: Date.now(),
+        hasDocumentation: Boolean(repo.hasDocumentation || existing?.hasDocumentation),
+        hasDiagrams: Boolean(repo.hasDiagrams || existing?.hasDiagrams),
+      };
+
+      const updated = [updatedRepo, ...filtered];
       
-      // Keep only MAX_RECENT
       return updated.slice(0, MAX_RECENT);
     });
   };
