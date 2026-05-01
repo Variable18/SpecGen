@@ -3,6 +3,7 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import fs from "fs";
 import path from "path";
+import { logActivity } from "../services/activityLogService";
 
 const execAsync = promisify(exec);
 
@@ -71,7 +72,17 @@ function includesAny(value: string, parts: string[]) {
 }
 
 export async function evaluateQualityGates(req: Request, res: Response) {
+  const traceId = (req as any).traceId || "unknown-trace";
   const parsed = parseRepoInput(req.body || {});
+
+  logActivity({
+    traceId,
+    level: "info",
+    category: "quality-gates",
+    method: req.method,
+    path: req.originalUrl,
+    message: "Quality gates evaluation started",
+  });
 
   if (!parsed) {
     return res.status(400).json({
@@ -79,6 +90,16 @@ export async function evaluateQualityGates(req: Request, res: Response) {
       reason: "Provide either {url, branch?} or {owner, repo, branch?}",
     });
   }
+
+  logActivity({
+    traceId,
+    level: "info",
+    category: "quality-gates",
+    method: req.method,
+    path: req.originalUrl,
+    message: `Quality gates target parsed: ${parsed.owner}/${parsed.repo}`,
+    meta: { owner: parsed.owner, repo: parsed.repo, branch: parsed.branch },
+  });
 
   const tmpDir = path.join(__dirname, "../../tmp", `quality-gates-${parsed.repo}-${Date.now()}`);
 
@@ -119,6 +140,16 @@ export async function evaluateQualityGates(req: Request, res: Response) {
 
     fs.rmSync(tmpDir, { recursive: true, force: true });
 
+    logActivity({
+      traceId,
+      level: "success",
+      category: "quality-gates",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Quality gates evaluation completed",
+      meta: { readinessScore, hasTests, hasLint, hasSecurity, hasCi, hasDocs, hasContainer },
+    });
+
     return res.json({
       ok: true,
       owner: parsed.owner,
@@ -136,6 +167,15 @@ export async function evaluateQualityGates(req: Request, res: Response) {
       suggestions,
     });
   } catch (error: any) {
+    logActivity({
+      traceId,
+      level: "error",
+      category: "quality-gates",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Quality gates evaluation failed",
+      meta: { error: error.message || "Unknown error" },
+    });
     if (fs.existsSync(tmpDir)) {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

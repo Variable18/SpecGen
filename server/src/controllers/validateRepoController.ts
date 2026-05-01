@@ -1,4 +1,5 @@
 import { Request, Response as ExpressResponse } from "express";
+import { logActivity } from "../services/activityLogService";
 
 interface ValidationRequestBody {
   url?: string;
@@ -6,7 +7,19 @@ interface ValidationRequestBody {
 }
 
 export async function validateRepo(req: Request, res: ExpressResponse) {
+  const traceId = (req as any).traceId || "unknown-trace";
   const { url, branch } = req.body as ValidationRequestBody;
+
+  logActivity({
+    traceId,
+    level: "info",
+    category: "validation",
+    method: req.method,
+    path: req.originalUrl,
+    message: "Repository validation started",
+    meta: { branch: branch || "default" },
+  });
+
   if (!url || typeof url !== "string") {
     return res
       .status(400)
@@ -15,11 +28,29 @@ export async function validateRepo(req: Request, res: ExpressResponse) {
 
   const parsed = parseGithubUrl(url);
   if (!parsed) {
+    logActivity({
+      traceId,
+      level: "warn",
+      category: "validation",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Validation failed: invalid GitHub URL",
+    });
     return res
       .status(400)
       .json({ ok: false, reason: "Invalid GitHub repository URL format" });
   }
   const { owner, repo } = parsed;
+
+  logActivity({
+    traceId,
+    level: "info",
+    category: "validation",
+    method: req.method,
+    path: req.originalUrl,
+    message: `Parsed repository: ${owner}/${repo}`,
+    meta: { owner, repo, requestedBranch: branch || null },
+  });
 
   try {
     const repoResp = await ghGet(
@@ -76,6 +107,23 @@ export async function validateRepo(req: Request, res: ExpressResponse) {
 
     const codeAnalysis = await analyzeRepository(owner, repo, targetBranch);
 
+    logActivity({
+      traceId,
+      level: "info",
+      category: "validation",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Repository content analysis completed",
+      meta: {
+        owner,
+        repo,
+        branch: targetBranch,
+        codeFileCount: codeAnalysis.codeFileCount,
+        languages: codeAnalysis.languages,
+        hasCode: codeAnalysis.hasCode,
+      },
+    });
+
     let exists = true;
     let accessible = true;
     let reason: string | undefined;
@@ -87,8 +135,27 @@ export async function validateRepo(req: Request, res: ExpressResponse) {
       reason = codeAnalysis.reason || "No code files detected in repository";
     }
 
+    const isValid = exists && accessible && codeAnalysis.hasCode;
+
+    logActivity({
+      traceId,
+      level: isValid ? "success" : "warn",
+      category: "validation",
+      method: req.method,
+      path: req.originalUrl,
+      message: isValid ? "Repository validation passed" : "Repository validation completed with issues",
+      meta: {
+        owner,
+        repo,
+        branch: targetBranch,
+        valid: isValid,
+        reason: reason || null,
+        qualityScore: codeAnalysis.qualityScore,
+      },
+    });
+
     return res.json({
-      ok: exists && accessible && codeAnalysis.hasCode,
+      ok: isValid,
       exists,
       accessible,
       hasCode: codeAnalysis.hasCode,
@@ -115,6 +182,15 @@ export async function validateRepo(req: Request, res: ExpressResponse) {
     });
   } catch (err: any) {
     console.error("Error validating repository:", err.message || err);
+    logActivity({
+      traceId,
+      level: "error",
+      category: "validation",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Repository validation failed due to internal error",
+      meta: { error: err.message || "Unknown error" },
+    });
     return res.status(500).json({
       ok: false,
       reason: `Internal error validating repository: ${err.message || "Unknown error"}`,
@@ -316,7 +392,7 @@ async function analyzeRepository(
   };
 
   const languageCounts: Record<string, number> = {};
-  const discoveredConfigs: string[] = [];
+  const discoveredConfigs: Set<string> = new Set();
 
   try {
     let files: any[] = [];
@@ -381,7 +457,7 @@ async function analyzeRepository(
       }
 
       if (CONFIG_FILES.has(fileName)) {
-        discoveredConfigs.push(fileName);
+        discoveredConfigs.add(fileName);
       }
 
       const ext = fileName.split(".").pop() || "";
@@ -402,7 +478,7 @@ async function analyzeRepository(
 
     result.languages = sortedLanguages;
     result.primaryLanguage = sortedLanguages[0] || "Unknown";
-    result.configFiles = discoveredConfigs;
+    result.configFiles = Array.from(discoveredConfigs);
     result.hasCode = result.codeFileCount > 0;
 
     if (result.codeFileCount > 0) {

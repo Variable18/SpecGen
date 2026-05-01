@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useRepo } from "../../contexts/RepoContext";
 import {
   CheckCircle2,
   XCircle,
@@ -7,6 +8,7 @@ import {
   Loader2,
   Github,
   GitBranch,
+  GitCompare,
   Shield,
   Code,
   Copy,
@@ -14,6 +16,7 @@ import {
   ExternalLink,
   AlertTriangle,
   Layers,
+  FileText,
 } from "lucide-react";
 type ValidationResult = {
   ok: boolean;
@@ -44,6 +47,7 @@ type ValidationResult = {
 
 export function RepoValidator() {
   const navigate = useNavigate();
+  const { setCurrentRepo, setIsValidating } = useRepo();
   const [url, setUrl] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -98,6 +102,7 @@ export function RepoValidator() {
     if (!validateUrl(url)) return;
 
     setLoading(true);
+    setIsValidating(true);
     setResult(null);
     setUrlError("");
 
@@ -113,11 +118,52 @@ export function RepoValidator() {
           .json()
           .catch(() => ({ ok: false, reason: `Server error: ${res.status}` }));
         setResult(data);
+        setIsValidating(false);
         return;
       }
 
       const data = await res.json();
       setResult(data);
+
+      // If validation passed, fetch dependency info and set repo context
+      if (data.ok && data.owner && data.repo) {
+        try {
+          // Fetch dependency report for this repo
+          const depRes = await fetch("/api/dependency-check");
+          const depData = await depRes.json();
+          
+          // Set the validated repo in context
+          setCurrentRepo({
+            url,
+            owner: data.owner,
+            repo: data.repo,
+            branch: data.branch || selectedBranch || "main",
+            analysis: data.codeMetrics || {},
+            dependencyReport: depData.report || {},
+            validatedAt: new Date().toISOString(),
+          });
+
+          // Navigate to feature dashboard
+          setTimeout(() => {
+            navigate("/repo-dashboard");
+          }, 500);
+        } catch (err) {
+          console.error("Failed to fetch dependency info:", err);
+          // Still set the repo even if dependency check fails
+          setCurrentRepo({
+            url,
+            owner: data.owner,
+            repo: data.repo,
+            branch: data.branch || selectedBranch || "main",
+            analysis: data.codeMetrics || {},
+            dependencyReport: {},
+            validatedAt: new Date().toISOString(),
+          });
+          setTimeout(() => {
+            navigate("/repo-dashboard");
+          }, 500);
+        }
+      }
     } catch (err) {
       console.error("Validation error:", err);
       setResult({
@@ -125,6 +171,7 @@ export function RepoValidator() {
         reason:
           "Cannot connect to server. Make sure the backend is running on port 3000.",
       });
+      setIsValidating(false);
     } finally {
       setLoading(false);
     }
@@ -516,9 +563,9 @@ export function RepoValidator() {
                         Configuration Files
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {result.codeMetrics.configFiles.map((file) => (
+                        {result.codeMetrics.configFiles.map((file, idx) => (
                           <span
-                            key={file}
+                            key={`${file}-${idx}`}
                             className="px-2 py-0.5 rounded text-xs font-mono bg-gray-700/50 text-gray-300"
                           >
                             {file}
@@ -622,34 +669,128 @@ export function RepoValidator() {
               <div className="rounded-2xl border border-green-500/30 bg-gradient-to-br from-green-900/20 to-black p-4 sm:p-6 backdrop-blur-sm animate-slide-up">
                 <div className="flex flex-col sm:flex-row items-start gap-3">
                   <CheckCircle2 className="w-6 h-6 text-green-400 flex-shrink-0 mt-1" />
-                  <div className="flex-1">
+                  <div className="flex-1 w-full">
                     <h3 className="text-base sm:text-lg font-semibold mb-2 text-green-400">
-                      Ready for Analysis!
+                      Repository Validated Successfully!
                     </h3>
                     <p className="text-gray-300 text-sm mb-4">
-                      This repository has passed all validation checks and is
-                      ready for architecture diagram generation.
+                      Your repository has passed all validation checks. Choose an action below to generate documentation, diagrams, or view dependency analysis.
                     </p>
-                    <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="flex flex-col sm:flex-row gap-3 w-full">
                       <button
-                        onClick={() =>
-                          navigate("/generate-diagrams", {
-                            state: {
-                              owner: result.owner,
-                              repo: result.repo,
-                              branch: result.branch,
-                              url: url,
-                              codeMetrics: result.codeMetrics,
-                            },
-                          })
-                        }
-                        className="flex items-center justify-center gap-2 w-full sm:w-auto rounded-lg px-6 py-2.5 font-medium bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 transition-all transform hover:scale-105 shadow-lg shadow-purple-500/25 text-sm"
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            const res = await fetch("/api/generate-docs", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                url,
+                                branch: selectedBranch || "main",
+                              }),
+                            });
+                            const docs = await res.json();
+                            if (docs.ok) {
+                              navigate("/documentation", { state: { docs: docs.docs } });
+                            } else {
+                              alert("Failed to generate documentation: " + docs.reason);
+                            }
+                          } catch (err) {
+                            alert("Error generating documentation: " + String(err));
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-green-500/25 text-sm"
+                      >
+                        <FileText className="w-4 h-4" />
+                        Generate Documentation
+                      </button>
+                      <button
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            const res = await fetch("/api/generate-diagram", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                url,
+                                branch: selectedBranch || "main",
+                              }),
+                            });
+                            const diagrams = await res.json();
+                            if (diagrams.ok) {
+                              navigate("/generate-diagrams", {
+                                state: {
+                                  owner: result.owner,
+                                  repo: result.repo,
+                                  branch: result.branch,
+                                  diagrams: diagrams.diagrams,
+                                  url,
+                                },
+                              });
+                            } else {
+                              alert("Failed to generate diagrams: " + diagrams.reason);
+                            }
+                          } catch (err) {
+                            alert("Error generating diagrams: " + String(err));
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-purple-500/25 text-sm"
                       >
                         <Layers className="w-4 h-4" />
                         Generate Diagrams
                       </button>
-                      <button className="w-full sm:w-auto rounded-lg px-6 py-2.5 font-medium bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 transition-all transform hover:scale-105 shadow-lg shadow-green-500/25 text-sm">
-                        Generate Documentation
+                      <button
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            const targetUrl = `https://github.com/${result.owner}/${result.repo}`;
+                            const branchToUse = result.branch || selectedBranch || "main";
+                            const res = await fetch(`/api/dependency-check?url=${encodeURIComponent(targetUrl)}&branch=${encodeURIComponent(branchToUse)}`);
+                            const depData = await res.json();
+                            if (depData.report || Object.keys(depData || {}).length > 0) {
+                              navigate("/dependency-review", {
+                                state: {
+                                  dependencyReport: depData.report || depData,
+                                },
+                              });
+                            } else {
+                              alert("No dependency data available");
+                            }
+                          } catch (err) {
+                            alert("Error fetching dependency review: " + String(err));
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-red-500/25 text-sm"
+                      >
+                        <AlertCircle className="w-4 h-4" />
+                        View Dependencies
+                      </button>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-3 w-full">
+                      <button
+                        onClick={() => navigate("/version-diff")}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-cyan-500/25 text-sm"
+                      >
+                        <GitCompare className="w-4 h-4" />
+                        View Version Diff
+                      </button>
+                      <button
+                        onClick={() => navigate("/quality-gates")}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-emerald-500/25 text-sm"
+                      >
+                        <Shield className="w-4 h-4" />
+                        Quality Gates
                       </button>
                     </div>
                   </div>

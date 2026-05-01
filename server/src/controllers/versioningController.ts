@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ArtifactVersion } from "../models/ArtifactVersion";
+import { logActivity } from "../services/activityLogService";
 
 function toTextPayload(version: any, section?: string): string {
   const payload = (version?.payload || {}) as Record<string, any>;
@@ -55,6 +56,7 @@ function lineDiff(leftText: string, rightText: string) {
 }
 
 export async function listArtifactVersions(req: Request, res: Response) {
+  const traceId = (req as any).traceId || "unknown-trace";
   try {
     const { owner, repo, branch, artifactType, limit } = req.query;
 
@@ -79,6 +81,16 @@ export async function listArtifactVersions(req: Request, res: Response) {
       .select("owner repo branch commitSha artifactType source createdAt")
       .sort({ createdAt: -1 })
       .limit(max);
+
+    logActivity({
+      traceId,
+      level: "success",
+      category: "versioning",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Artifact versions loaded",
+      meta: { count: versions.length, owner: query.owner, repo: query.repo, branch: query.branch, artifactType: query.artifactType },
+    });
 
     return res.json({
       ok: true,
@@ -107,7 +119,24 @@ export async function getArtifactVersion(req: Request, res: Response) {
   }
 }
 
+export async function getArtifactDependencyReport(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+    const version = await ArtifactVersion.findById(id);
+    if (!version) return res.status(404).json({ ok: false, reason: "Version not found" });
+
+    const report = version.payload?.dependencyReport || null;
+    if (!report) return res.status(404).json({ ok: false, reason: "Dependency report not found for this version" });
+
+    return res.json({ ok: true, dependencyReport: report });
+  } catch (error) {
+    console.error("Get dependency report error:", error);
+    return res.status(500).json({ ok: false, reason: "Failed to fetch dependency report" });
+  }
+}
+
 export async function diffArtifactVersions(req: Request, res: Response) {
+  const traceId = (req as any).traceId || "unknown-trace";
   try {
     const { leftId, rightId, section } = req.body as {
       leftId?: string;
@@ -141,6 +170,23 @@ export async function diffArtifactVersions(req: Request, res: Response) {
     const leftText = toTextPayload(leftVersion, section);
     const rightText = toTextPayload(rightVersion, section);
     const diff = lineDiff(leftText, rightText);
+
+    logActivity({
+      traceId,
+      level: "success",
+      category: "versioning",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Artifact version diff computed",
+      meta: {
+        leftId,
+        rightId,
+        artifactType: leftVersion.artifactType,
+        section: section || null,
+        addedCount: diff.addedCount,
+        removedCount: diff.removedCount,
+      },
+    });
 
     return res.json({
       ok: true,

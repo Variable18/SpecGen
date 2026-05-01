@@ -13,6 +13,9 @@ import versionsRouter from "./routes/versions";
 import endpointCatalogRouter from "./routes/endpointCatalog";
 import qualityGatesRouter from "./routes/qualityGates";
 import webhookRouter from "./routes/webhooks";
+import activityLogsRouter from "./routes/activityLogs";
+import dependencyCheckRouter from "./routes/dependencyCheck";
+import { requestTraceMiddleware } from "./middleware/requestTrace";
 
 dotenv.config();
 
@@ -31,6 +34,7 @@ console.log(
 
 const app = express();
 app.use(cors());
+app.use(requestTraceMiddleware);
 app.use("/api/webhooks", webhookRouter);
 app.use(express.json());
 
@@ -42,6 +46,8 @@ app.use("/api/chatbot", chatbotRouter);
 app.use("/api/versions", versionsRouter);
 app.use("/api/endpoint-catalog", endpointCatalogRouter);
 app.use("/api/quality-gates", qualityGatesRouter);
+app.use("/api/activity-logs", activityLogsRouter);
+app.use("/api/dependency-check", dependencyCheckRouter);
 
 app.get("/", (req, res) => {
   res.json({ status: "ok", service: "specgen-server" });

@@ -10,27 +10,32 @@ import { Documentation } from "./pages/Documentation";
 import { Dashboard } from "./pages/Dashboard";
 import { VersionDiff } from "./pages/VersionDiff";
 import { QualityGates } from "./pages/QualityGates";
+import { ActivityLogs } from "./pages/ActivityLogs";
+import DependencyReview from "./pages/DependencyReview";
 import { ChatbotProvider, useChatbot } from "./contexts/ChatbotContext";
 import { ToastProvider } from "./contexts/ToastContext";
-import { ThemeProvider, useTheme } from "./contexts/ThemeContext";
+import { RepoProvider } from "./contexts/RepoContext";
+import RepoFeatureDashboard from "./pages/RepoFeatureDashboard";
 
 function AppContent() {
   const { isEnabled, owner, repo, branch } = useChatbot();
-  const { theme } = useTheme();
 
   return (
-    <div className={`min-h-screen ${theme === 'dark' ? 'bg-black text-white' : 'bg-white text-gray-900'} flex flex-col transition-colors duration-200`}>
+    <div className="min-h-screen bg-black text-white flex flex-col transition-colors duration-200">
       <Header />
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/repo-validator" element={<ValidateRepo />} />
+          <Route path="/repo-dashboard" element={<RepoFeatureDashboard />} />
           <Route path="/architecture" element={<Architecture />} />
           <Route path="/generate-diagrams" element={<GenerateDiagrams />} />
           <Route path="/documentation" element={<Documentation />} />
           <Route path="/version-diff" element={<VersionDiff />} />
           <Route path="/quality-gates" element={<QualityGates />} />
+          <Route path="/activity-logs" element={<ActivityLogs />} />
+          <Route path="/dependency-review" element={<DependencyReview />} />
         </Routes>
       </main>
       <Footer />
@@ -46,13 +51,13 @@ function AppContent() {
 function App() {
   return (
     <BrowserRouter>
-      <ThemeProvider>
-        <ToastProvider>
-          <ChatbotProvider>
+      <ToastProvider>
+        <ChatbotProvider>
+          <RepoProvider>
             <AppContent />
-          </ChatbotProvider>
-        </ToastProvider>
-      </ThemeProvider>
+          </RepoProvider>
+        </ChatbotProvider>
+      </ToastProvider>
     </BrowserRouter>
   );
 }

@@ -9,6 +9,7 @@ import { ArrowLeft, Loader2, Layers, Database, GitBranch, FileCode, AlertCircle,
 import { MermaidDiagram } from '../components/diagrams/MermaidDiagram';
 import { exportAsSVG, exportAsPNG, copyToClipboard } from '../utils/diagramExport';
 import { useRecentRepos } from '../hooks/useRecentRepos';
+import { withTraceHeaders } from '../services/activityLogService';
 
 interface DiagramType {
   id: string;
@@ -122,7 +123,7 @@ export function GenerateDiagrams() {
       
       const response = await fetch('/api/generate-diagram', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: withTraceHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           owner: repoData.owner,
           repo: repoData.repo,

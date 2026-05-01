@@ -4,11 +4,23 @@ import { promisify } from 'util';
 import path from 'path';
 import fs from 'fs';
 import { ArtifactVersion } from '../models/ArtifactVersion';
+import { logActivity } from '../services/activityLogService';
 
 const execAsync = promisify(exec);
 
 export async function generateDiagram(req: Request, res: Response) {
+  const traceId = (req as any).traceId || 'unknown-trace';
   let { url, branch, owner, repo, diagramType } = req.body;
+
+  logActivity({
+    traceId,
+    level: 'info',
+    category: 'diagrams',
+    method: req.method,
+    path: req.originalUrl,
+    message: 'Diagram generation started',
+    meta: { owner: owner || null, repo: repo || null, branch: branch || 'main', diagramType: diagramType || 'hld' },
+  });
 
   // Support both formats: {url, branch} or {owner, repo, branch}
   if (!url && owner && repo) {
@@ -50,6 +62,19 @@ export async function generateDiagram(req: Request, res: Response) {
 
     // Deep analyze repository
     const analysis = await deepAnalyzeRepository(tempDir, repoName);
+    logActivity({
+      traceId,
+      level: 'info',
+      category: 'diagrams',
+      method: req.method,
+      path: req.originalUrl,
+      message: 'Deep repository analysis completed for diagram generation',
+      meta: {
+        projectType: analysis.projectType,
+        totalFiles: analysis.totalFiles,
+        apiEndpoints: analysis.apiEndpoints?.length || 0,
+      },
+    });
     const commitSha = (
       await execAsync(`git -C "${tempDir}" rev-parse HEAD`).catch(() => ({ stdout: 'unknown' }))
     ).stdout
@@ -114,6 +139,16 @@ export async function generateDiagram(req: Request, res: Response) {
         return { name: 'field', type: 'string' };
       });
 
+    logActivity({
+      traceId,
+      level: 'success',
+      category: 'diagrams',
+      method: req.method,
+      path: req.originalUrl,
+      message: 'Diagram generation completed',
+      meta: { diagramType: diagramType || 'hld', commitSha: commitSha || 'unknown' },
+    });
+
     res.json({
       ok: true,
       diagram: selectedDiagram,
@@ -174,6 +209,15 @@ export async function generateDiagram(req: Request, res: Response) {
     });
 
   } catch (err: any) {
+    logActivity({
+      traceId,
+      level: 'error',
+      category: 'diagrams',
+      method: req.method,
+      path: req.originalUrl,
+      message: 'Diagram generation failed',
+      meta: { error: err.message || 'Unknown error' },
+    });
     // Cleanup on error
     if (fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true });

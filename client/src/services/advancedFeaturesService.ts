@@ -1,3 +1,5 @@
+import { withTraceHeaders } from './activityLogService';
+
 interface RepoInput {
   owner: string;
   repo: string;
@@ -62,7 +64,9 @@ export const advancedFeaturesService = {
       limit: '50',
     });
 
-    const response = await fetch(`/api/versions?${query.toString()}`);
+    const response = await fetch(`/api/versions?${query.toString()}`, {
+      headers: withTraceHeaders(),
+    });
     if (!response.ok) {
       return parseError(response, 'Failed to list versions');
     }
@@ -73,7 +77,7 @@ export const advancedFeaturesService = {
   async diffVersions(payload: { leftId: string; rightId: string; section?: string }) {
     const response = await fetch('/api/versions/diff', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: withTraceHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
 
@@ -87,7 +91,7 @@ export const advancedFeaturesService = {
   async evaluateQualityGates(params: RepoInput) {
     const response = await fetch('/api/quality-gates', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: withTraceHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(params),
     });
 

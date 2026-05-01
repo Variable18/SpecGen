@@ -3,6 +3,7 @@ import {
   diffArtifactVersions,
   getArtifactVersion,
   listArtifactVersions,
+  getArtifactDependencyReport,
 } from "../controllers/versioningController";
 
 const router = Router();
@@ -12,6 +13,9 @@ router.get("/", listArtifactVersions);
 
 // GET /api/versions/:id
 router.get("/:id", getArtifactVersion);
+
+// GET /api/versions/:id/dependency-report
+router.get("/:id/dependency-report", getArtifactDependencyReport);
 
 // POST /api/versions/diff
 router.post("/diff", diffArtifactVersions);

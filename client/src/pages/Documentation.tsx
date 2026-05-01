@@ -305,6 +305,41 @@ export function Documentation() {
                   </div>
                 </div>
               )}
+
+              {/* Dependency Report Summary */}
+              {docs.dependencyReport && (
+                <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-red-900/10 via-black to-red-900/10 p-6 backdrop-blur-sm">
+                  <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
+                    <AlertCircle className="w-6 h-6 text-red-400" />
+                    Dependency Report
+                  </h3>
+                  <div className="text-sm text-gray-300">
+                    <div>Type: {docs.dependencyReport.type || 'unknown'}</div>
+                    {docs.dependencyReport.outdated?.parsed && (
+                      <div>Outdated packages: {Object.keys(docs.dependencyReport.outdated.parsed).length}</div>
+                    )}
+                    {docs.dependencyReport.audit?.parsed?.metadata && (
+                      <div>Vulnerabilities: {docs.dependencyReport.audit.parsed.metadata.vulnerabilities || 'n/a'}</div>
+                    )}
+                    <div className="mt-3">
+                      <button
+                        onClick={async () => {
+                          try {
+                            const full = await fetch('/api/dependency-check');
+                            const json = await full.json();
+                            alert(JSON.stringify(json.report, null, 2).slice(0, 2000));
+                          } catch (e) {
+                            alert('Failed to fetch full dependency report');
+                          }
+                        }}
+                        className="px-3 py-1 rounded bg-red-600/40 hover:bg-red-600"
+                      >
+                        View Full Report
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

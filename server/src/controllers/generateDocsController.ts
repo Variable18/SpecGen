@@ -6,6 +6,8 @@ import fs from "fs";
 import Groq from "groq-sdk";
 import { GeneratedDocument } from "../models/GeneratedDocument";
 import { ArtifactVersion } from "../models/ArtifactVersion";
+import { scanDependencies } from "../services/repoDependencyScanner";
+import { logActivity } from "../services/activityLogService";
 
 const execAsync = promisify(exec);
 
@@ -64,7 +66,19 @@ async function callGroq(prompt: string): Promise<string> {
 }
 
 export async function generateDocs(req: Request, res: Response) {
+  const traceId = (req as any).traceId || "unknown-trace";
   const { url, branch } = req.body;
+
+  logActivity({
+    traceId,
+    level: "info",
+    category: "docs",
+    method: req.method,
+    path: req.originalUrl,
+    message: "Documentation generation started",
+    meta: { branch: branch || "main" },
+  });
+
   if (!url || typeof url !== "string") {
     return res
       .status(400)
@@ -78,6 +92,16 @@ export async function generateDocs(req: Request, res: Response) {
   const owner = urlMatch?.[1] || "";
   const repo = urlMatch?.[2] || repoName;
   const actualBranch = branch || "main";
+
+  logActivity({
+    traceId,
+    level: "info",
+    category: "docs",
+    method: req.method,
+    path: req.originalUrl,
+    message: `Docs target parsed: ${owner}/${repo}`,
+    meta: { owner, repo, branch: actualBranch },
+  });
   
   const tempDir = path.join(
     __dirname,
@@ -92,6 +116,30 @@ export async function generateDocs(req: Request, res: Response) {
     await execAsync(`git clone --depth=1 ${branchFlag} ${url} ${tempDir}`);
 
     const analysis = await analyzeRepository(tempDir);
+    // Run dependency scan on the cloned repository (attach to docs)
+    let dependencyReport: any = null;
+    try {
+      dependencyReport = await scanDependencies(tempDir);
+    } catch (scanErr: any) {
+      console.warn("Dependency scan failed:", scanErr?.message || scanErr);
+      dependencyReport = { error: scanErr?.message || String(scanErr) };
+    }
+    logActivity({
+      traceId,
+      level: "info",
+      category: "docs",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Repository analysis complete for docs generation",
+      meta: {
+        owner,
+        repo,
+        branch: actualBranch,
+        languages: Object.keys(analysis.languages || {}),
+        frameworks: analysis.frameworks,
+      },
+    });
+
     const commitSha = (
       await execAsync(`git -C "${tempDir}" rev-parse HEAD`).catch(() => ({ stdout: "unknown" }))
     ).stdout
@@ -99,6 +147,14 @@ export async function generateDocs(req: Request, res: Response) {
       .trim();
 
     console.log("Generating documentation using Groq (Fast & Free)...");
+    logActivity({
+      traceId,
+      level: "info",
+      category: "docs",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Sending repository context to LLM for docs generation",
+    });
     const docs = await generateDocsWithGroq(analysis, repoName, url);
 
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -116,6 +172,7 @@ export async function generateDocs(req: Request, res: Response) {
           testPlan: docs.testPlan,
           deployment: docs.deployment,
           analysis,
+          dependencyReport,
         },
         { upsert: true, new: true }
       );
@@ -132,6 +189,7 @@ export async function generateDocs(req: Request, res: Response) {
           testPlan: docs.testPlan,
           deployment: docs.deployment,
           analysis,
+          dependencyReport,
         },
         source: "generate-docs",
       });
@@ -140,11 +198,22 @@ export async function generateDocs(req: Request, res: Response) {
       console.log("Note: Could not save to database (MongoDB may not be connected)");
     }
 
+    logActivity({
+      traceId,
+      level: "success",
+      category: "docs",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Documentation generation completed",
+      meta: { owner, repo, branch: actualBranch, commitSha: commitSha || "unknown" },
+    });
+
     res.json({ 
       ok: true, 
       docs: { 
         ...docs, 
         analysis, 
+        dependencyReport,
         repoName, 
         repoUrl: url,
         owner,
@@ -153,6 +222,15 @@ export async function generateDocs(req: Request, res: Response) {
       } 
     });
   } catch (err: any) {
+    logActivity({
+      traceId,
+      level: "error",
+      category: "docs",
+      method: req.method,
+      path: req.originalUrl,
+      message: "Documentation generation failed",
+      meta: { error: err.message || "Unknown error" },
+    });
     if (fs.existsSync(tempDir)) {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

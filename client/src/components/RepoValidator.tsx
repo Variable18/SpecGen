@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useToast } from "../contexts/ToastContext";
 import { useRecentRepos } from "../hooks/useRecentRepos";
+import { startNewTraceId, withTraceHeaders } from "../services/activityLogService";
 type ValidationResult = {
   ok: boolean;
   exists?: boolean;
@@ -114,9 +115,10 @@ export function RepoValidator() {
     setUrlError("");
 
     try {
+      startNewTraceId();
       const res = await fetch("/api/validate-repo", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withTraceHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ url, branch: selectedBranch || undefined }),
       });
 
@@ -166,7 +168,7 @@ export function RepoValidator() {
     try {
       const res = await fetch("/api/generate-docs", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: withTraceHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ url, branch: selectedBranch || result.branch }),
       });
       if (!res.ok) {
