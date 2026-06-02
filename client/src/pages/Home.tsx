@@ -1,15 +1,21 @@
-import { HomeHero } from '../components/HomeHero';
-import { FeaturesSlider } from '../components/FeaturesSlider';
-import { HowItWorks } from '../components/HowItWorks';
-import { HomeCTA } from '../components/HomeCTA';
+import {
+  PremiumHero,
+  PremiumStats,
+  PremiumFeatures,
+  PremiumHowItWorks,
+  PremiumDemo,
+  PremiumCTA,
+} from '../components/premium';
 
 export function Home() {
   return (
-    <div className="w-full">
-      <HomeHero />
-      <FeaturesSlider />
-      <HowItWorks />
-      <HomeCTA />
+    <div className="w-full bg-black">
+      <PremiumHero />
+      <PremiumStats />
+      <PremiumFeatures />
+      <PremiumHowItWorks />
+      <PremiumDemo />
+      <PremiumCTA />
     </div>
   );
 } 

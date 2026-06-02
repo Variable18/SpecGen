@@ -1,4 +1,4 @@
-import { CheckCircle, Code, FileText, Zap, GitBranch, Database } from 'lucide-react';
+import { CheckCircle, Code, Database, FileText, GitBranch, Zap } from 'lucide-react';
 
 const features = [
   {

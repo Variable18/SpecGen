@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import { AlertCircle, ArrowLeft, BarChart3, CheckCircle, FileText, Network, Package } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRepo } from '../contexts/RepoContext';
-import { ArrowLeft, FileText, Network, CheckCircle, BarChart3, Package, AlertCircle } from 'lucide-react';
 
 export default function RepoFeatureDashboard(): JSX.Element {
   const navigate = useNavigate();
@@ -27,7 +27,28 @@ export default function RepoFeatureDashboard(): JSX.Element {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-black text-white">
+    <div className="min-h-screen bg-transparent text-white relative overflow-hidden">
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+  <div
+    className="absolute left-1/2 top-[-20%] h-[1200px] w-[1800px] -translate-x-1/2 opacity-35"
+    style={{
+      background:
+        'radial-gradient(ellipse at top, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.04) 30%, rgba(255,255,255,0.015) 50%, transparent 75%)',
+      filter: 'blur(140px)',
+    }}
+  />
+
+  <div
+    className="absolute left-1/2 top-[15%] h-[700px] w-[1000px] -translate-x-1/2 opacity-15"
+    style={{
+      background:
+        'radial-gradient(circle, rgba(255,255,255,0.08), transparent 70%)',
+      filter: 'blur(120px)',
+    }}
+  />
+</div>
+
+<div className="relative z-10"></div>
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12">
         {/* Header */}
         <div className="mb-8">
@@ -40,7 +61,7 @@ export default function RepoFeatureDashboard(): JSX.Element {
           </button>
 
           <div className="mb-8">
-            <h1 className="text-4xl sm:text-5xl font-bold bg-gradient-to-r from-green-400 via-purple-400 to-green-400 bg-clip-text text-transparent mb-2">
+            <h1 className="text-5xl sm:text-6xl font-bold text-white mb-2 tracking-tight">
               Repository Feature Hub
             </h1>
             <p className="text-gray-400">
@@ -61,7 +82,7 @@ export default function RepoFeatureDashboard(): JSX.Element {
                   onClick={() => setActiveTab(feature.id)}
                   className={`flex items-center gap-2 px-4 py-2 rounded-t-lg font-medium transition-all whitespace-nowrap ${
                     activeTab === feature.id
-                      ? 'bg-gradient-to-r from-green-600 to-purple-600 text-white'
+                      ? 'bg-white/10 border border-white/20 text-white backdrop-blur-xl'
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
@@ -103,7 +124,7 @@ function OverviewTab({ repo }: { repo: any }): JSX.Element {
   const analysis = repo.analysis || {};
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-blue-900/20 via-black to-blue-900/10 p-6 backdrop-blur-sm">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
         <h3 className="text-xl font-bold mb-4">Repository Summary</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
@@ -125,7 +146,7 @@ function OverviewTab({ repo }: { repo: any }): JSX.Element {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-purple-900/20 via-black to-purple-900/10 p-6 backdrop-blur-sm">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
         <h3 className="text-xl font-bold mb-4">Features Detected</h3>
         <div className="grid grid-cols-3 gap-4">
           <div className="flex items-center gap-2">
@@ -144,7 +165,7 @@ function OverviewTab({ repo }: { repo: any }): JSX.Element {
       </div>
 
       {analysis.frameworks && analysis.frameworks.length > 0 && (
-        <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
           <h3 className="text-xl font-bold mb-4">Technology Stack</h3>
           <div className="flex flex-wrap gap-2">
             {analysis.frameworks.map((fw: string) => (
@@ -162,7 +183,7 @@ function OverviewTab({ repo }: { repo: any }): JSX.Element {
 function DocsTab({ repo }: { repo: any }): JSX.Element {
   const navigate = useNavigate();
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
       <h3 className="text-xl font-bold mb-4">Generate & View Documentation</h3>
       <p className="text-gray-400 mb-4">
         Generate comprehensive Software Requirements Specification, System Design, Test Plan, and Deployment Guide using AI analysis.
@@ -178,7 +199,7 @@ function DocsTab({ repo }: { repo: any }): JSX.Element {
             },
           });
         }}
-        className="px-6 py-3 bg-green-600 hover:bg-green-500 rounded-lg font-medium transition-all"
+        className="px-6 py-3 bg-white text-black hover:bg-white/90 rounded-lg font-medium transition-all"
       >
         Generate Documentation
       </button>
@@ -189,7 +210,7 @@ function DocsTab({ repo }: { repo: any }): JSX.Element {
 function DiagramsTab({ repo }: { repo: any }): JSX.Element {
   const navigate = useNavigate();
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
       <h3 className="text-xl font-bold mb-4">Generate Architecture Diagrams</h3>
       <p className="text-gray-400 mb-4">
         Generate Mermaid-based architecture, data flow, and component diagrams for the repository.
@@ -205,7 +226,7 @@ function DiagramsTab({ repo }: { repo: any }): JSX.Element {
             },
           });
         }}
-        className="px-6 py-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-medium transition-all"
+        className="px-6 py-3 bg-white text-black hover:bg-white/90 rounded-lg font-medium transition-all"
       >
         Generate Diagrams
       </button>
@@ -216,7 +237,7 @@ function DiagramsTab({ repo }: { repo: any }): JSX.Element {
 function QualityTab({ repo }: { repo: any }): JSX.Element {
   const navigate = useNavigate();
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
       <h3 className="text-xl font-bold mb-4">Quality Gates Assessment</h3>
       <p className="text-gray-400 mb-4">
         Evaluate repository quality based on tests, CI/CD, linting, security practices, and more.
@@ -232,7 +253,7 @@ function QualityTab({ repo }: { repo: any }): JSX.Element {
             },
           });
         }}
-        className="px-6 py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-medium transition-all"
+        className="px-6 py-3 bg-white text-black hover:bg-white/90 rounded-lg font-medium transition-all"
       >
         Evaluate Quality Gates
       </button>
@@ -243,7 +264,7 @@ function QualityTab({ repo }: { repo: any }): JSX.Element {
 function VersionsTab({ repo }: { repo: any }): JSX.Element {
   const navigate = useNavigate();
   return (
-    <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
       <h3 className="text-xl font-bold mb-4">Version History & Diff</h3>
       <p className="text-gray-400 mb-4">
         View all artifact versions (docs, diagrams) and compare differences between versions.
@@ -258,7 +279,7 @@ function VersionsTab({ repo }: { repo: any }): JSX.Element {
             },
           });
         }}
-        className="px-6 py-3 bg-orange-600 hover:bg-orange-500 rounded-lg font-medium transition-all"
+        className="px-6 py-3 bg-white text-black hover:bg-white/90 rounded-lg font-medium transition-all"
       >
         View Version History
       </button>
@@ -271,7 +292,7 @@ function DependenciesTab({ repo }: { repo: any }): JSX.Element {
   const depReport = repo.dependencyReport || {};
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
         <h3 className="text-xl font-bold mb-4">Dependency Health Report</h3>
         <div className="text-sm text-gray-300 space-y-2">
           {depReport.type ? (
@@ -301,7 +322,7 @@ function DependenciesTab({ repo }: { repo: any }): JSX.Element {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-sm">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur-sm">
         <h3 className="text-xl font-bold mb-4">Actions</h3>
         <button
           onClick={() => {
@@ -313,7 +334,7 @@ function DependenciesTab({ repo }: { repo: any }): JSX.Element {
               },
             });
           }}
-          className="px-6 py-3 bg-red-600 hover:bg-red-500 rounded-lg font-medium transition-all"
+          className="px-6 py-3 bg-white text-black hover:bg-white/90 rounded-lg font-medium transition-all"
         >
           View Dependency Details
         </button>

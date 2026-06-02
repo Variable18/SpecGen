@@ -1,4 +1,4 @@
-import { Request, Response as ExpressResponse } from "express";
+import { Response as ExpressResponse, Request } from "express";
 import { logActivity } from "../services/activityLogService";
 
 interface ValidationRequestBody {
@@ -490,7 +490,10 @@ async function analyzeRepository(
       result.languagePercentages = percentages;
     }
 
-    result.projectType = determineProjectType(languageCounts, discoveredConfigs);
+    result.projectType = determineProjectType(
+  languageCounts,
+  Array.from(discoveredConfigs)
+);
 
     let score = 0;
     if (result.hasCode) score += 1;

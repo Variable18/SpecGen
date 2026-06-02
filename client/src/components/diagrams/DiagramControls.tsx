@@ -71,7 +71,7 @@ export function DiagramControls({
   };
 
   return (
-    <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-gray-700">
+    <div className="flex flex-wrap gap-2 mt-4 pt-2 border-t border-gray-700">
       <button
         onClick={handleExportSVG}
         disabled={isExporting}

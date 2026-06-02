@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useRepo } from "../contexts/RepoContext";
 import {
   CheckCircle2,
   XCircle,
@@ -14,10 +15,9 @@ import {
   ExternalLink,
   AlertTriangle,
   Layers,
+  FileText,
 } from "lucide-react";
-import { useToast } from "../contexts/ToastContext";
-import { useRecentRepos } from "../hooks/useRecentRepos";
-import { startNewTraceId, withTraceHeaders } from "../services/activityLogService";
+
 type ValidationResult = {
   ok: boolean;
   exists?: boolean;
@@ -47,22 +47,14 @@ type ValidationResult = {
 
 export function RepoValidator() {
   const navigate = useNavigate();
-  const toast = useToast();
-  const { addRecentRepo } = useRecentRepos();
+  const { setCurrentRepo, setIsValidating } = useRepo();
+
   const [url, setUrl] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ValidationResult | null>(null);
   const [urlError, setUrlError] = useState("");
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [docsLoading, setDocsLoading] = useState(false);
-  const [, setDocs] = useState<{
-    requirements: string;
-    design: string;
-    testPlan: string;
-    deployment: string;
-  } | null>(null);
-  const [docsError, setDocsError] = useState("");
 
   // Validate GitHub URL format
   const validateUrl = (input: string): boolean => {
@@ -111,43 +103,93 @@ export function RepoValidator() {
     if (!validateUrl(url)) return;
 
     setLoading(true);
+    setIsValidating(true);
     setResult(null);
     setUrlError("");
 
     try {
-      startNewTraceId();
+      console.debug("🔍 [VALIDATION] Starting repository validation for:", url);
+      
       const res = await fetch("/api/validate-repo", {
         method: "POST",
-        headers: withTraceHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, branch: selectedBranch || undefined }),
       });
 
       if (!res.ok) {
+        console.error("❌ [VALIDATION] Server returned error:", res.status);
         const data = await res
           .json()
           .catch(() => ({ ok: false, reason: `Server error: ${res.status}` }));
         setResult(data);
+        setIsValidating(false);
         return;
       }
 
       const data = await res.json();
+      console.debug("✅ [VALIDATION] Validation response received:", {
+        ok: data.ok,
+        exists: data.exists,
+        accessible: data.accessible,
+        hasCode: data.hasCode,
+        owner: data.owner,
+        repo: data.repo,
+        branch: data.branch,
+      });
+      
       setResult(data);
 
-      if (data?.ok && typeof data.owner === 'string' && typeof data.repo === 'string') {
-        addRecentRepo({
-          owner: data.owner,
-          repo: data.repo,
-          branch: (selectedBranch || data.branch || data.defaultBranch || 'main') as string,
-          url,
-        });
+      // If validation passed, fetch dependency info and set repo context
+      if (data.ok && data.owner && data.repo) {
+        console.debug("✅ [VALIDATION] Validation successful! Setting repo context and navigating...");
+        try {
+          // Fetch dependency report for this repo
+          const depRes = await fetch("/api/dependency-check");
+          const depData = await depRes.json();
+          console.debug("📦 [DEPENDENCY] Dependency check completed:", depData);
+          
+          // Set the validated repo in context
+          setCurrentRepo({
+            url,
+            owner: data.owner,
+            repo: data.repo,
+            branch: data.branch || selectedBranch || "main",
+            analysis: data.codeMetrics || {},
+            dependencyReport: depData.report || {},
+            validatedAt: new Date().toISOString(),
+          });
+
+          // Navigate to feature dashboard
+          setTimeout(() => {
+            console.debug("🚀 Navigating to /repo-dashboard");
+            navigate("/repo-dashboard");
+          }, 500);
+        } catch (err) {
+          console.error("Failed to fetch dependency info:", err);
+          // Still set the repo even if dependency check fails
+          setCurrentRepo({
+            url,
+            owner: data.owner,
+            repo: data.repo,
+            branch: data.branch || selectedBranch || "main",
+            analysis: data.codeMetrics || {},
+            dependencyReport: {},
+            validatedAt: new Date().toISOString(),
+          });
+          setTimeout(() => {
+            console.debug("🚀 Navigating to /repo-dashboard (without dependency data)");
+            navigate("/repo-dashboard");
+          }, 500);
+        }
       }
     } catch (err) {
-      console.error("Validation error:", err);
+      console.error("❌ [VALIDATION] Validation error:", err);
       setResult({
         ok: false,
         reason:
           "Cannot connect to server. Make sure the backend is running on port 3000.",
       });
+      setIsValidating(false);
     } finally {
       setLoading(false);
     }
@@ -159,90 +201,119 @@ export function RepoValidator() {
     }
   };
 
-  // Generate SDLC docs
-  async function generateDocs() {
-    if (!result || !result.ok || !url) return;
-    setDocsLoading(true);
-    setDocsError("");
-    setDocs(null);
-    try {
-      const res = await fetch("/api/generate-docs", {
-        method: "POST",
-        headers: withTraceHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ url, branch: selectedBranch || result.branch }),
-      });
-      if (!res.ok) {
-        const data = await res
-          .json()
-          .catch(() => ({ ok: false, reason: `Server error: ${res.status}` }));
-        setDocsError(data.reason || "Failed to generate documentation");
-        return;
-      }
-      const data = await res.json();
-      if (data.ok && data.docs) {
-        const owner = result.owner || url.split("/")[3] || "";
-        const repo = result.repo || url.split("/")[4]?.replace(".git", "") || "";
-        const branch = selectedBranch || result.branch || result.defaultBranch || "main";
-        
-        if (owner && repo) {
-          addRecentRepo({
-            owner,
-            repo,
-            branch,
-            url,
-            hasDocumentation: true,
-          });
-        }
-        
-        toast.success("Documentation generated! Opening...");
-        
-        // Navigate to documentation page with data
-        navigate("/documentation", { state: { docs: data.docs } });
-      } else {
-        setDocsError(data.reason || "Failed to generate documentation");
-        toast.error("Failed to generate documentation");
-      }
-    } catch (err) {
-      setDocsError(
-        "Cannot connect to server. Make sure the backend is running."
-      );
-      toast.error("Failed to connect to server");
-    } finally {
-      setDocsLoading(false);
-    }
-  }
-
   return (
-    <section className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12 md:py-16 min-h-screen flex items-center">
-      <div className="w-full">
+    <section className="relative min-h-screen overflow-hidden bg-[#020202]">
+      {/* ========================================================= */}
+      {/* CINEMATIC BACKGROUND SYSTEM */}
+      {/* ========================================================= */}
+
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+        {/* TOP GLOBAL LIGHT */}
+        <div
+          className="absolute top-[-30%] left-1/2 h-[1400px] w-[1800px] -translate-x-1/2 opacity-90"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 30%, rgba(255,255,255,0.03) 45%, transparent 75%)',
+            filter: 'blur(120px)',
+          }}
+        />
+
+        {/* LEFT LIGHT BEAM */}
+        <div
+          className="absolute top-[-10%] left-[5%] h-[1000px] w-[400px] rotate-[-25deg] opacity-40"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(255,255,255,0.12), transparent)',
+            filter: 'blur(100px)',
+          }}
+        />
+
+        {/* RIGHT LIGHT BEAM */}
+        <div
+          className="absolute top-[-10%] right-[5%] h-[1000px] w-[400px] rotate-[25deg] opacity-40"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(255,255,255,0.12), transparent)',
+            filter: 'blur(100px)',
+          }}
+        />
+
+        {/* CENTER HAZE */}
+        <div
+          className="absolute inset-0 opacity-60"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 10%, rgba(255,255,255,0.12), transparent 50%)',
+            filter: 'blur(80px)',
+          }}
+        />
+
+        {/* SUBTLE GRID */}
+        <div
+          className="absolute inset-0 opacity-[0.018]"
+          style={{
+            backgroundImage:
+              'linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px)',
+            backgroundSize: '70px 70px',
+          }}
+        />
+
+        {/* DARK FADE */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_40%,rgba(2,2,2,0.92)_100%)]" />
+      </div>
+
+      {/* ========================================================= */}
+      {/* CONTENT */}
+      {/* ========================================================= */}
+
+      <div className="relative z-10 mx-auto max-w-6xl px-6 lg:px-8 py-20 md:py-32 min-h-screen flex flex-col justify-center">
         {/* Header */}
-        <div className="text-center mb-8 sm:mb-12 animate-fade-in">
-          <div className="inline-flex items-center gap-2 rounded-full border border-purple-500/30 bg-purple-500/10 px-3 sm:px-4 py-1.5 text-xs sm:text-sm text-purple-300 mb-4 sm:mb-6">
-            <Shield className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span>Repository Validation</span>
+        <div className="text-center mb-16">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 backdrop-blur-xl mb-8">
+            <Shield className="h-4 w-4 text-white/80" />
+            <span className="text-sm text-white/80">Repository Validation</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight bg-gradient-to-r from-green-400 via-purple-400 to-green-400 bg-clip-text text-transparent mb-3 sm:mb-4 px-4">
-            Validate GitHub Repository
+          <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold leading-[0.95] tracking-[-0.07em] text-white mb-6">
+            Validate
+            <br />
+            Repository
           </h1>
-          <p className="text-sm sm:text-base md:text-lg text-gray-400 max-w-2xl mx-auto px-4">
-            Verify repository accessibility and code presence before generating
-            SDLC documentation
+          <p className="text-lg md:text-xl text-white/60 max-w-3xl mx-auto leading-relaxed">
+            Verify GitHub repository accessibility and code presence before
+            generating comprehensive SDLC documentation
           </p>
         </div>
 
         {/* Input Card */}
-        <div className="relative mb-6 sm:mb-8">
-          <div className="absolute inset-0 bg-gradient-to-r from-purple-500/20 to-green-500/20 rounded-2xl blur-xl"></div>
-          <div className="relative rounded-2xl border border-white/10 bg-black/60 backdrop-blur-sm p-4 sm:p-6 md:p-8 shadow-2xl">
-            <div className="flex items-center gap-3 mb-6">
-              <Github className="w-6 h-6 text-purple-400" />
-              <label className="text-sm font-medium text-gray-300">
-                Repository URL
-              </label>
-            </div>
+        <div className="relative mb-12">
+          {/* atmospheric glow */}
+          <div
+            className="absolute inset-0 rounded-[36px] opacity-25"
+            style={{
+              background:
+                'radial-gradient(circle at top, rgba(255,255,255,0.12), transparent 70%)',
+              filter: 'blur(90px)',
+            }}
+          />
 
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row gap-3">
+          {/* glass panel */}
+          <div className="relative overflow-hidden rounded-[36px] border border-white/[0.08] bg-[rgba(255,255,255,0.015)] p-8 lg:p-10 backdrop-blur-3xl">
+            {/* cinematic reflection */}
+            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(255,255,255,0.05),transparent_35%)] pointer-events-none" />
+
+            {/* content */}
+            <div className="relative z-10">
+              {/* header */}
+              <div className="mb-8 flex items-center gap-3">
+                <Github className="h-5 w-5 text-white/75" />
+                <label className="text-sm font-medium tracking-tight text-white/80">
+                  Repository URL
+                </label>
+              </div>
+
+              {/* input row */}
+              <div className="flex flex-col gap-4 sm:flex-row">
+                {/* input */}
                 <div className="flex-1">
                   <input
                     value={url}
@@ -250,109 +321,99 @@ export function RepoValidator() {
                     onKeyPress={handleKeyPress}
                     placeholder="https://github.com/owner/repository"
                     disabled={loading}
-                    className={`w-full rounded-lg bg-black/60 border px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 transition-all disabled:opacity-50 ${
-                      urlError
-                        ? "border-red-500/50 focus:ring-red-500 focus:border-red-500"
-                        : "border-white/10 focus:ring-purple-500 focus:border-transparent"
+                    className={`w-full rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-white placeholder:text-white/25 backdrop-blur-xl transition-all focus:border-white/[0.14] focus:outline-none focus:ring-0 ${
+                      urlError ? "border-red-500/40" : ""
                     }`}
                   />
                   {urlError && (
-                    <div className="flex items-center gap-2 mt-2 text-red-400 text-sm animate-slide-up">
-                      <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                    <div className="mt-3 flex items-center gap-2 text-sm text-red-400/80">
+                      <AlertTriangle className="h-4 w-4" />
                       <span>{urlError}</span>
                     </div>
                   )}
                 </div>
+
+                {/* button */}
                 <button
                   onClick={validateRepo}
                   disabled={!url || loading}
-                  className="rounded-lg px-6 sm:px-8 py-3 font-semibold bg-gradient-to-r from-green-600 to-purple-600 hover:from-green-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all transform hover:scale-105 active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-purple-500/25 whitespace-nowrap"
+                  className="rounded-2xl border border-white/[0.08] bg-white px-8 py-4 font-semibold text-black transition-all duration-300 hover:scale-[1.02] hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {loading ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Validating
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      Analyzing
                     </>
                   ) : (
                     <>
-                      <Shield className="w-5 h-5" />
-                      Validate
+                      <Shield className="h-5 w-5" />
+                      Analyze
                     </>
                   )}
                 </button>
               </div>
 
-              {/* Branch Selector - shown after successful validation */}
-              {result && result.branches && result.branches.length > 0 && (
-                <div className="flex items-center gap-3 p-4 rounded-lg bg-purple-500/10 border border-purple-500/30 animate-slide-up">
-                  <GitBranch className="w-5 h-5 text-purple-400 flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <label className="block text-sm text-gray-400 mb-2">
-                      Select Branch (Optional)
-                    </label>
-                    <select
-                      value={selectedBranch}
-                      onChange={(e) => setSelectedBranch(e.target.value)}
-                      className="w-full rounded-lg bg-black/60 border border-white/10 px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
-                    >
-                      <option value="">{result.defaultBranch} (default)</option>
-                      {result.branches
-                        .filter((b) => b !== result.defaultBranch)
-                        .map((branch) => (
-                          <option key={branch} value={branch}>
-                            {branch}
-                          </option>
-                        ))}
-                    </select>
+              {/* branch selector */}
+              {result?.branches && result.branches.length > 0 && (
+                <div className="mt-6 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5">
+                  <div className="flex items-center gap-4">
+                    <GitBranch className="h-5 w-5 text-white/70" />
+                    <div className="flex-1">
+                      <label className="mb-2 block text-sm text-white/50">
+                        Select Branch
+                      </label>
+                      <select
+                        value={selectedBranch}
+                        onChange={(e) => setSelectedBranch(e.target.value)}
+                        className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-white focus:outline-none"
+                      >
+                        <option value="">{result.defaultBranch} (default)</option>
+                        {result.branches
+                          .filter((b) => b !== result.defaultBranch)
+                          .map((branch) => (
+                            <option key={branch} value={branch}>
+                              {branch}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
                   </div>
-                  <button
-                    onClick={validateRepo}
-                    disabled={loading}
-                    className="rounded-lg px-4 py-2 font-medium bg-purple-600 hover:bg-purple-500 disabled:opacity-50 transition-all text-sm whitespace-nowrap"
-                  >
-                    Re-validate
-                  </button>
+                </div>
+              )}
+
+              {/* Status Message */}
+              {result && !loading && (
+                <div
+                  className={`mt-4 flex items-center gap-2 text-sm ${
+                    result.ok ? "text-white/70" : "text-red-400/80"
+                  }`}
+                >
+                  {result.ok ? (
+                    <CheckCircle2 className="h-5 w-5" />
+                  ) : (
+                    <XCircle className="h-5 w-5" />
+                  )}
+                  <span className="font-medium">
+                    {result.ok
+                      ? "✓ Validation passed successfully"
+                      : result.reason || "Validation failed"}
+                  </span>
                 </div>
               )}
             </div>
-
-            {/* Status Message */}
-            {result && !loading && (
-              <div
-                className={`mt-4 flex items-center gap-2 text-sm animate-slide-up ${
-                  result.ok ? "text-green-400" : "text-red-400"
-                }`}
-              >
-                {result.ok ? (
-                  <CheckCircle2 className="w-5 h-5" />
-                ) : (
-                  <XCircle className="w-5 h-5" />
-                )}
-                <span className="font-medium">
-                  {result.ok
-                    ? "✓ Validation passed successfully!"
-                    : result.reason || "Validation failed"}
-                </span>
-              </div>
-            )}
           </div>
         </div>
 
         {/* Loading State - Full Page Overlay */}
         {loading && (
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center animate-fade-in">
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-3xl z-50 flex items-center justify-center">
             <div className="text-center">
-              <div className="relative w-24 h-24 mx-auto mb-6">
-                <div className="absolute inset-0 rounded-full border-4 border-purple-500/30"></div>
-                <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-purple-500 animate-spin"></div>
-                <div className="absolute inset-2 rounded-full border-4 border-transparent border-t-green-500 animate-spin-slow"></div>
-                <Github className="absolute inset-0 m-auto w-10 h-10 text-purple-400 animate-pulse" />
-              </div>
-              <h3 className="text-xl font-semibold mb-2 bg-gradient-to-r from-green-400 to-purple-400 bg-clip-text text-transparent">
+              <Loader2 className="mx-auto mb-6 h-12 w-12 animate-spin text-white" />
+              <h3 className="mb-2 text-xl font-semibold text-white">
                 Analyzing Repository
               </h3>
-              <p className="text-gray-400 text-sm animate-pulse">
-                Please wait while we validate your repository...
+              <p className="text-white/45">
+                Scanning architecture and repository structure...
               </p>
             </div>
           </div>
@@ -492,7 +553,7 @@ export function RepoValidator() {
                         Languages Detected
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {result.codeMetrics.languages
+                        {result.codeMetrics?.languages
                           .slice(0, 6)
                           .map((lang, idx) => (
                             <span
@@ -519,11 +580,12 @@ export function RepoValidator() {
                               )}
                             </span>
                           ))}
-                        {result.codeMetrics.languages.length > 6 && (
-                          <span className="px-2 py-1 rounded text-xs text-gray-400">
-                            +{result.codeMetrics.languages.length - 6} more
-                          </span>
-                        )}
+                        {result.codeMetrics?.languages.length &&
+                          result.codeMetrics.languages.length > 6 && (
+                            <span className="px-2 py-1 rounded text-xs text-gray-400">
+                              +{result.codeMetrics.languages.length - 6} more
+                            </span>
+                          )}
                       </div>
                     </div>
                   )}
@@ -591,9 +653,9 @@ export function RepoValidator() {
                         Configuration Files
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {result.codeMetrics.configFiles.map((file) => (
+                        {result.codeMetrics.configFiles.map((file, idx) => (
                           <span
-                            key={file}
+                            key={`${file}-${idx}`}
                             className="px-2 py-0.5 rounded text-xs font-mono bg-gray-700/50 text-gray-300"
                           >
                             {file}
@@ -692,54 +754,130 @@ export function RepoValidator() {
               </div>
             </div>
 
-            {/* Next Steps & SDLC Docs Generation */}
+            {/* Next Steps */}
             {result.ok && (
               <div className="rounded-2xl border border-green-500/30 bg-gradient-to-br from-green-900/20 to-black p-4 sm:p-6 backdrop-blur-sm animate-slide-up">
                 <div className="flex flex-col sm:flex-row items-start gap-3">
                   <CheckCircle2 className="w-6 h-6 text-green-400 flex-shrink-0 mt-1" />
-                  <div className="flex-1">
+                  <div className="flex-1 w-full">
                     <h3 className="text-base sm:text-lg font-semibold mb-2 text-green-400">
-                      Ready for Analysis!
+                      Repository Validated Successfully!
                     </h3>
                     <p className="text-gray-300 text-sm mb-4">
-                      This repository has passed all validation checks and is ready for architecture diagram generation and SDLC documentation.
+                      Your repository has passed all validation checks. Choose an action below to generate documentation, diagrams, or view dependency analysis.
                     </p>
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      <button 
-                        onClick={() => navigate('/generate-diagrams', { 
-                          state: { 
-                            owner: result.owner, 
-                            repo: result.repo, 
-                            branch: result.branch,
-                            url: url,
-                            codeMetrics: result.codeMetrics
-                          } 
-                        })}
-                        className="flex items-center justify-center gap-2 w-full sm:w-auto rounded-lg px-6 py-2.5 font-medium bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 transition-all transform hover:scale-105 shadow-lg shadow-purple-500/25 text-sm"
+                    <div className="flex flex-col sm:flex-row gap-3 w-full">
+                      <button
+                        onClick={async () => {
+                          console.debug("📄 [DOCS] Starting documentation generation...");
+                          setLoading(true);
+                          try {
+                            const res = await fetch("/api/generate-docs", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                url,
+                                branch: selectedBranch || result.defaultBranch || "main",
+                              }),
+                            });
+                            const docs = await res.json();
+                            console.debug("📄 [DOCS] Response received:", { ok: docs.ok });
+                            if (docs.ok) {
+                              console.debug("📄 [DOCS] Navigation to /documentation");
+                              navigate("/documentation", { state: { docs: docs.docs } });
+                            } else {
+                              alert("Failed to generate documentation: " + docs.reason);
+                            }
+                          } catch (err) {
+                            console.error("❌ [DOCS] Error:", err);
+                            alert("Error generating documentation: " + String(err));
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-green-500/25 text-sm"
+                      >
+                        <FileText className="w-4 h-4" />
+                        Generate Documentation
+                      </button>
+                      <button
+                        onClick={async () => {
+                          console.debug("📊 [DIAGRAM] Starting diagram generation...");
+                          setLoading(true);
+                          try {
+                            const res = await fetch("/api/generate-diagram", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                url,
+                                branch: selectedBranch || result.defaultBranch || "main",
+                              }),
+                            });
+                            const diagrams = await res.json();
+                            console.debug("📊 [DIAGRAM] Response received:", { ok: diagrams.ok });
+                            if (diagrams.ok) {
+                              console.debug("📊 [DIAGRAM] Navigation to /generate-diagrams");
+                              navigate("/generate-diagrams", {
+                                state: {
+                                  owner: result.owner,
+                                  repo: result.repo,
+                                  branch: result.branch,
+                                  diagrams: diagrams.diagrams,
+                                  url,
+                                },
+                              });
+                            } else {
+                              alert("Failed to generate diagrams: " + diagrams.reason);
+                            }
+                          } catch (err) {
+                            console.error("❌ [DIAGRAM] Error:", err);
+                            alert("Error generating diagrams: " + String(err));
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-purple-500/25 text-sm"
                       >
                         <Layers className="w-4 h-4" />
                         Generate Diagrams
                       </button>
-                      <button 
-                        className="flex items-center justify-center gap-2 w-full sm:w-auto rounded-lg px-6 py-2.5 font-medium bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-400 transition-all transform hover:scale-105 shadow-lg shadow-green-500/25 text-sm"
-                        onClick={generateDocs}
-                        disabled={docsLoading}
+                      <button
+                        onClick={async () => {
+                          console.debug("📦 [DEPENDENCY] Starting dependency check...");
+                          setLoading(true);
+                          try {
+                            const targetUrl = `https://github.com/${result.owner}/${result.repo}`;
+                            const branchToUse = result.branch || selectedBranch || result.defaultBranch || "main";
+                            console.debug("📦 [DEPENDENCY] Fetching:", { targetUrl, branch: branchToUse });
+                            const res = await fetch(`/api/dependency-check?url=${encodeURIComponent(targetUrl)}&branch=${encodeURIComponent(branchToUse)}`);
+                            const depData = await res.json();
+                            console.debug("📦 [DEPENDENCY] Response received:", depData);
+                            if (depData.report || Object.keys(depData || {}).length > 0) {
+                              console.debug("📦 [DEPENDENCY] Navigation to /dependency-review");
+                              navigate("/dependency-review", {
+                                state: {
+                                  dependencyReport: depData.report || depData,
+                                },
+                              });
+                            } else {
+                              alert("No dependency data available");
+                            }
+                          } catch (err) {
+                            console.error("❌ [DEPENDENCY] Error:", err);
+                            alert("Error fetching dependency review: " + String(err));
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        disabled={loading}
+                        className="flex-1 flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-medium bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 disabled:opacity-50 transition-all transform hover:scale-105 shadow-lg shadow-red-500/25 text-sm"
                       >
-                        {docsLoading ? (
-                          <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            Generating...
-                          </>
-                        ) : (
-                          <>Generate Documentation</>
-                        )}
+                        <AlertCircle className="w-4 h-4" />
+                        View Dependencies
                       </button>
                     </div>
-                    {docsError && (
-                      <div className="mt-3 text-red-400 text-sm animate-slide-up">
-                        {docsError}
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
